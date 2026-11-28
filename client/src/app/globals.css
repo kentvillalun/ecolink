@@ -1,26 +1,124 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+body,
+html {
+  overscroll-behavior: none;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@theme {
+  /* Brand */
+  --color-lime: #6fcb2e; /* Fills: toggle, active nav, progress, pills */
+  --color-lime-text: #4da815; /* Links and accent text */
+  --color-lime-deep: #3e8a12; /* Numbers on lime soft */
+  --color-lime-soft: #e6f5d6; /* Chips and number badges */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* Text and Surfaces */
+  --color-ink: #0f1f17; /* Primary text, dark surfaces */
+  --color-slate: #4a5e50; /* Secondary text and icons */
+  --color-muted: #8a9a8e; /* Placeholders, tertiary text*/
+  --color-groud: #f3f6ef; /* App background */
+  --color-white: #ffffff; /* Cards */
+  --color-line: #e3e9de; /* Dividers */
+  --color-track: #d3e2c3; /* Moisture track */
+  --color-seg-off: #c3d0bb; /* Inactive progress segments */
+
+  /* Status */
+  --color-amber: #e8a33d; /* Runtime limit and alerts only */
+  --color-amber-soft: #fce3b3; /* Alert pill background */
+  --color-error: #b3261e; /* Log out and errors */
+  --color-chip-gray: #e3e7e0; /* Offline status chips */
+  --color-offline: #e1e6de; /* Device-offline hero card */
+  --color-offline-line: #cbd3c8; /* Outline on the offline card */
+
+  /* Dark surface */
+  --color-dark-from: #1d3227;
+  --color-dark-to: #0f1f17;
+
+  --radius-card: 28px;
+  --radius-hero: 36px;
+
+  /* Dark answer card: Overview hero and History summary only */
+  @utility bg-dark-card {
+    background: linear-gradient(
+      180deg,
+      var(--color-dark-from),
+      var(--color-dark-to)
+    );
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.28);
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* Type roles (sizes in px, tracking in em) */
+  @utility text-display {
+    font-size: 44px;
+    line-height: 1.35;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  @utility text-hero {
+    font-size: 72px;
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+  }
+  @utility text-page {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  @utility text-wordmark {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  @utility text-title {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  @utility text-stat {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  @utility text-button {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  @utility text-body-lg {
+    font-size: 16px;
+    line-height: 1.45;
+    font-weight: 500;
+  }
+  @utility text-card {
+    font-size: 15px;
+    font-weight: 800;
+  }
+  @utility text-row {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  @utility text-link {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--color-lime-text);
+  }
+  @utility text-body {
+    font-size: 14px;
+    line-height: 1.5;
+    font-weight: 500;
+  }
+  @utility text-caption {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  @utility text-small {
+    font-size: 12px;
+    font-weight: 600;
+  }
+  @utility text-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
 }
