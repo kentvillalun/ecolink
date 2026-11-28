@@ -16,7 +16,7 @@ html {
   --color-ink: #0f1f17; /* Primary text, dark surfaces */
   --color-slate: #4a5e50; /* Secondary text and icons */
   --color-muted: #8a9a8e; /* Placeholders, tertiary text*/
-  --color-groud: #f3f6ef; /* App background */
+  --color-ground: #f3f6ef; /* App background */
   --color-white: #ffffff; /* Cards */
   --color-line: #e3e9de; /* Dividers */
   --color-track: #d3e2c3; /* Moisture track */
@@ -36,89 +36,93 @@ html {
 
   --radius-card: 28px;
   --radius-hero: 36px;
+  --shadow-card: 0 4px 14px rgb(0, 0, 0, 0.025);
+  --shadow-nav: 0 6px 18px rgb(0, 0, 0, 0.035);
 
-  /* Dark answer card: Overview hero and History summary only */
-  @utility bg-dark-card {
-    background: linear-gradient(
-      180deg,
-      var(--color-dark-from),
-      var(--color-dark-to)
-    );
-    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.28);
-  }
+  --font-sans: var(--font-nunito);
+}
 
-  /* Type roles (sizes in px, tracking in em) */
-  @utility text-display {
-    font-size: 44px;
-    line-height: 1.35;
-    font-weight: 800;
-    letter-spacing: -0.025em;
-  }
-  @utility text-hero {
-    font-size: 72px;
-    line-height: 1;
-    font-weight: 800;
-    letter-spacing: -0.04em;
-  }
-  @utility text-page {
-    font-size: 28px;
-    font-weight: 800;
-    letter-spacing: -0.025em;
-  }
-  @utility text-wordmark {
-    font-size: 26px;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-  }
-  @utility text-title {
-    font-size: 24px;
-    font-weight: 800;
-    letter-spacing: -0.025em;
-  }
-  @utility text-stat {
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-  }
-  @utility text-button {
-    font-size: 18px;
-    font-weight: 700;
-  }
-  @utility text-body-lg {
-    font-size: 16px;
-    line-height: 1.45;
-    font-weight: 500;
-  }
-  @utility text-card {
-    font-size: 15px;
-    font-weight: 800;
-  }
-  @utility text-row {
-    font-size: 15px;
-    font-weight: 700;
-  }
-  @utility text-link {
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--color-lime-text);
-  }
-  @utility text-body {
-    font-size: 14px;
-    line-height: 1.5;
-    font-weight: 500;
-  }
-  @utility text-caption {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  @utility text-small {
-    font-size: 12px;
-    font-weight: 600;
-  }
-  @utility text-label {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
+/* Dark answer card: Overview hero and History summary only */
+@utility bg-dark-card {
+  background: linear-gradient(
+    180deg,
+    var(--color-dark-from),
+    var(--color-dark-to)
+  );
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.28);
+}
+
+/* Type roles (sizes in px, tracking in em) */
+@utility text-display {
+  font-size: 44px;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+@utility text-hero {
+  font-size: 72px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+@utility text-page {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+@utility text-wordmark {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+@utility text-title {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+@utility text-stat {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+@utility text-button {
+  font-size: 18px;
+  font-weight: 700;
+}
+@utility text-body-lg {
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+@utility text-card {
+  font-size: 15px;
+  font-weight: 800;
+}
+@utility text-row {
+  font-size: 15px;
+  font-weight: 700;
+}
+@utility text-link {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-lime-text);
+}
+@utility text-body {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+@utility text-caption {
+  font-size: 13px;
+  font-weight: 600;
+}
+@utility text-small {
+  font-size: 12px;
+  font-weight: 600;
+}
+@utility text-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
