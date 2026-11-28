@@ -2,17 +2,27 @@
 
 import { LogoWithName } from "@/components/branding/LogoWithName";
 import { Page } from "@/components/layout/Page";
-import { AnimatePresence, easeIn, easeInOut, motion } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/16/solid";
+import { hapticTrigger } from "ios-haptics";
+import { useRouter } from "next/navigation";
 
 export default function OnboardingPage() {
   const [step, setStep] = useState(1);
   const pips = [1, 2, 3];
+  const router = useRouter();
+
+  useEffect(() => {
+    const hasSeen = localStorage.getItem("hasSeenOnboarding")
+    if (hasSeen) {
+     router.replace("/login")
+    }
+  }, [])
   return (
     <>
       <Page className="">
-        <div className="px-4 pt-6 pb-8 max-w-4xl flex flex-col justify-between items-center w-full">
+        <div className="max-w-4xl flex flex-col justify-between items-center w-full">
           <div className="flex flex-row items-center w-full">
             <motion.div
               className="w-full"
@@ -30,6 +40,11 @@ export default function OnboardingPage() {
                   initial={{ opacity: 0, y: -20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.35, ease: "easeOut", delay: 0.1 }}
+                  ref={hapticTrigger}
+                  onClick={() => {
+                    localStorage.setItem("hasSeenOnboarding", "true");
+                    router.push("/login");
+                  }}
                 >
                   Skip
                 </motion.button>
@@ -209,13 +224,17 @@ export default function OnboardingPage() {
               layout
               className={`p-5.5 bg-dark-card flex flex-row items-center gap-3 ${step >= 3 ? "pl-7" : ""}`}
               style={{ borderRadius: 999 }}
-              onClick={() => setStep((prev) => prev + 1)}
+              onClick={() => {
+                localStorage.setItem("hasSeenOnboarding", 'true')
+                step >= 3 ? router.push("/login") : setStep((prev) => prev + 1);
+              }}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{
                 layout: { type: "spring", stiffness: 300, damping: 30 },
                 default: { duration: 0.35, ease: "easeOut", delay: 0.5 },
               }}
+              ref={hapticTrigger}
             >
               {step >= 3 && (
                 <motion.div
