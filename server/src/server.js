@@ -1,0 +1,48 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import { connectDB, disconnectDB } from "./config/db.js";
+import healthRoute from "./routes/health.route.js";
+
+
+connectDB()
+
+const app = express();
+
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN || "http://localhost:3000",
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+  }),
+);
+
+app.use(healthRoute);
+
+const PORT = process.env.PORT || 5001;
+const server = app.listen(PORT, () => {
+    console.log("Server running on " + PORT)
+})
+
+process.on("unhandledRejection", (err) => {
+    console.error("Unhandled Rejection:", err);
+    server.close(async () => {
+        await disconnectDB();
+        process.exit(1)
+    })
+})
+
+process.on("uncaughtException", async (err) => {
+    console.error("Uncaught Exception:", err);
+    await disconnectDB()
+    process.exit(1)
+})
+
+process.on("SIGTERM", async () => {
+    console.log("SIGTERM received, shutting down gracefully");
+    server.close(async () => {
+        await disconnectDB()
+        process.exit(0)
+    })
+})

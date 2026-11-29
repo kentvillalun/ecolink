@@ -1,0 +1,11 @@
+.env
+
+node_modules
+
+.devin
+.cursor
+.agents
+.windsurf
+
+
+/src/generated/prisma

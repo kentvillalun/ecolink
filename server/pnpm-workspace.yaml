@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: false
+permissions:
+  '@prisma/engines':
+    build: false
+  prisma:
+    build: false
+    skills: false
