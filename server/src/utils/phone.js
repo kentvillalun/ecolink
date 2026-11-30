@@ -7,15 +7,7 @@ export const normalizePhone = (input) => {
     .filter((char) => char >= "0" && char <= "9")
     .join("");
 
-  let national = digits;
-  if (digits.startsWith("63")) {
-    national = digits.slice(2);
-  } else if (digits.startsWith("0")) {
-    national = digits.slice(1);
-  }
+  if (digits.length !== 11 || !digits.startsWith("09")) return null;
 
-  // A PH mobile number is 10 digits after the country code, starting with 9
-  if (national.length !== 10 || !national.startsWith("9")) return null;
-
-  return `+63${national}`;
+  return `+63${digits.slice(1)}`
 };

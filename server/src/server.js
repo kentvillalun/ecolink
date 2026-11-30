@@ -4,9 +4,9 @@ import cors from "cors";
 import { connectDB, disconnectDB } from "./config/db.js";
 import healthRoute from "./routes/health.route.js";
 import authRoute from "./routes/auth.route.js";
+import cookieParser from "cookie-parser";
 
-
-connectDB()
+connectDB();
 
 const app = express();
 
@@ -20,33 +20,34 @@ app.use(
 );
 
 app.use(express.json());
+app.use(cookieParser());
 
 app.use(healthRoute);
 app.use("/auth", authRoute);
 
 const PORT = process.env.PORT || 5001;
 const server = app.listen(PORT, () => {
-    console.log("Server running on " + PORT)
-})
+  console.log("Server running on " + PORT);
+});
 
 process.on("unhandledRejection", (err) => {
-    console.error("Unhandled Rejection:", err);
-    server.close(async () => {
-        await disconnectDB();
-        process.exit(1)
-    })
-})
+  console.error("Unhandled Rejection:", err);
+  server.close(async () => {
+    await disconnectDB();
+    process.exit(1);
+  });
+});
 
 process.on("uncaughtException", async (err) => {
-    console.error("Uncaught Exception:", err);
-    await disconnectDB()
-    process.exit(1)
-})
+  console.error("Uncaught Exception:", err);
+  await disconnectDB();
+  process.exit(1);
+});
 
 process.on("SIGTERM", async () => {
-    console.log("SIGTERM received, shutting down gracefully");
-    server.close(async () => {
-        await disconnectDB()
-        process.exit(0)
-    })
-})
+  console.log("SIGTERM received, shutting down gracefully");
+  server.close(async () => {
+    await disconnectDB();
+    process.exit(0);
+  });
+});

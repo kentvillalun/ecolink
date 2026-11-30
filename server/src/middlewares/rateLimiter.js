@@ -7,6 +7,6 @@ export const authLimiter = rateLimit({
   limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  handler: (req, res) =>
+  handler: (_req, res) =>
     sendError(res, STATUS.TOO_MANY_REQUESTS, "Too many attempts. Try again later."),
 });

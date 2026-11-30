@@ -2,20 +2,25 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { prisma } from "../config/db.js";
 import { normalizePhone } from "../utils/phone.js";
-import { STATUS, sendSuccess, sendError, sendServerError } from "../utils/response.js";
+import {
+  STATUS,
+  sendSuccess,
+  sendError,
+  sendServerError,
+} from "../utils/response.js";
 import { activateSchema, loginSchema } from "../validators/auth.schema.js";
 
-const MAX_FAILED_ATTEMPTS = 5;
-const SALT_ROUNDS = 10;
-const TOKEN_EXPIRY_DAYS = 7;
-
+const TOKEN_EXPIRY_DAYS = Number(process.env.TOKEN_EXPIRY_DAYS) || 7;
 // Same message for every failure, so it never reveals whether a number exists
-const ACTIVATE_ERROR =
-  "Number or code is incorrect. Check the card from your provider.";
 
 const LOGIN_ERROR = "Number or password is incorrect.";
 
-// POST /api/auth/activate
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+};
+
 const activate = async (req, res) => {
   try {
     const parsed = activateSchema.safeParse(req.body ?? {});
@@ -26,34 +31,44 @@ const activate = async (req, res) => {
 
     const { phoneNumber, activationCode, password } = parsed.data;
 
-    // Look up by phone: the code is stored hashed, so it cannot be searched
     const normalizedPhone = normalizePhone(phoneNumber);
-    const user = normalizedPhone
-      ? await prisma.user.findUnique({ where: { phoneNumber: normalizedPhone } })
-      : null;
+    const user = await prisma.user.findUnique({
+      where: { phoneNumber: normalizedPhone },
+    });
 
     const canActivate =
       user &&
       !user.activatedAt &&
       user.activationCodeHash &&
       user.activationExpiresAt > new Date() &&
-      user.failedAttempts < MAX_FAILED_ATTEMPTS;
+      user.failedAttempts < 5;
 
     if (!canActivate) {
-      return sendError(res, STATUS.UNAUTHORIZED, ACTIVATE_ERROR);
+      return sendError(
+        res,
+        STATUS.UNAUTHORIZED,
+        "Number or code is incorrect. Check the card from your provider.",
+      );
     }
 
-    const codeMatches = await bcrypt.compare(activationCode, user.activationCodeHash);
+    const codeMatches = await bcrypt.compare(
+      activationCode,
+      user.activationCodeHash,
+    );
 
     if (!codeMatches) {
       await prisma.user.update({
         where: { id: user.id },
         data: { failedAttempts: { increment: 1 } },
       });
-      return sendError(res, STATUS.UNAUTHORIZED, ACTIVATE_ERROR);
+      return sendError(
+        res,
+        STATUS.UNAUTHORIZED,
+        "Number or code is incorrect. Check the card from your provider.",
+      );
     }
 
-    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    const passwordHash = await bcrypt.hash(password, 10);
 
     // Clearing the code is what makes it single use
     await prisma.user.update({
@@ -75,7 +90,6 @@ const activate = async (req, res) => {
   }
 };
 
-// POST /api/auth/login
 const login = async (req, res) => {
   try {
     const parsed = loginSchema.safeParse(req.body ?? {});
@@ -91,9 +105,9 @@ const login = async (req, res) => {
     }
 
     const normalizedPhone = normalizePhone(phoneNumber);
-    const user = normalizedPhone
-      ? await prisma.user.findUnique({ where: { phoneNumber: normalizedPhone } })
-      : null;
+    const user = await prisma.user.findUnique({
+      where: { phoneNumber: normalizedPhone },
+    });
 
     // An account that was never activated has no password yet, so it fails here too
     if (!user || !user.passwordHash) {
@@ -106,15 +120,17 @@ const login = async (req, res) => {
       return sendError(res, STATUS.UNAUTHORIZED, LOGIN_ERROR);
     }
 
-    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, {
-      expiresIn: `${TOKEN_EXPIRY_DAYS}d`,
-    });
+    const token = jwt.sign(
+      { id: user.id, role: user.role },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: `${TOKEN_EXPIRY_DAYS}d`,
+      },
+    );
 
     // "none" is needed in production when client and server are on different domains
     res.cookie("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      ...cookieOptions,
       maxAge: TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000,
     });
 
@@ -131,4 +147,57 @@ const login = async (req, res) => {
   }
 };
 
-export { activate, login };
+const me = async (req, res) => {
+  try {
+    const { id } = req.user ?? {};
+
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        phoneNumber: true,
+      },
+    });
+
+    if (!user) {
+      return sendError(res, STATUS.NOT_FOUND, "User not found");
+    }
+
+    sendSuccess(res, STATUS.OK, { data: user });
+  } catch (error) {
+    return sendServerError(res, "Me error", error);
+  }
+};
+
+const logout = async (req, res) => {
+  const token = req.cookies.token;
+
+  res.clearCookie("token", cookieOptions);
+
+  if (!token) {
+    return sendSuccess(res, STATUS.OK, { message: "User already logged out" });
+  }
+
+  try {
+    const decode = jwt.decode(token);
+
+    if (decode?.exp) {
+      await prisma.blackListedToken.upsert({
+        where: { token },
+        update: {},
+        create: {
+          token,
+          expiresAt: new Date(decode.exp * 1000),
+        },
+      });
+    }
+
+    return sendSuccess(res, STATUS.OK, { message: "Logout successful" });
+  } catch (error) {
+    return sendServerError(res, "Logout error", error);
+  }
+};
+
+export { activate, login, me, logout };
