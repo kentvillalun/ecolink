@@ -25,6 +25,7 @@ html {
   /* Status */
   --color-amber: #e8a33d; /* Runtime limit and alerts only */
   --color-amber-soft: #fce3b3; /* Alert pill background */
+  --color-amber-text: #8a5a0e; /* "Pump paused" text and Alert pill text */
   --color-error: #b3261e; /* Log out and errors */
   --color-error-soft: #fbe9e7; /* Inline error background */
   --color-error-line: #d64545; /* Outline on fields with an error */
@@ -42,6 +43,20 @@ html {
   --shadow-nav: 0 6px 18px rgb(0, 0, 0, 0.035);
 
   --font-sans: var(--font-nunito);
+}
+
+/* Layout sizes shared by BottomNav and AppScreen */
+:root {
+  --bottom-nav-height: 68px; /* Height of the floating nav pill */
+  --bottom-nav-gap: 28px; /* Space between the nav pill and the screen bottom */
+}
+
+/* Space under page content so the bottom nav never covers it */
+@utility pb-above-nav {
+  padding-bottom: calc(
+    var(--bottom-nav-height) + var(--bottom-nav-gap) + 24px +
+      env(safe-area-inset-bottom)
+  );
 }
 
 /* Dark answer card: Overview hero and History summary only */
@@ -67,6 +82,17 @@ html {
   font-weight: 800;
   letter-spacing: -0.04em;
 }
+@utility text-total {
+  font-size: 52px; /* Big litre totals: History card, detail hero */
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+@utility text-metric {
+  font-size: 30px; /* Numbers on the small Overview cards */
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
 @utility text-page {
   font-size: 28px;
   font-weight: 800;
@@ -86,6 +112,11 @@ html {
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.01em;
+}
+@utility text-amount {
+  font-size: 22px; /* Litres on each History row */
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 @utility text-button {
   font-size: 18px;
@@ -127,4 +158,8 @@ html {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+@utility text-tiny {
+  font-size: 10px; /* Day letters under the History bar chart */
+  font-weight: 600;
 }
