@@ -7,8 +7,19 @@ import { Page } from "@/components/layout/Page";
 import { LogoWithName } from "@/components/branding/LogoWithName";
 import { InlineError } from "@/components/ui/InlineError";
 import Link from "next/link";
+import * as yup from "yup";
+import { yupResolver } from "@hookform/resolvers/yup";
+import { ButtonSpinner } from "@/components/ui/ButtonSpinner";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+const schema = yup.object().shape({
+  phoneNumber: yup
+    .string()
+    .required("Phone number is required")
+    .matches(/^09\d{9}$/, "Enter a valid 11-digit phone number"),
+  password: yup.string().required("Password is required"),
+});
 
 export default function LoginPage() {
   const router = useRouter();
@@ -18,8 +29,13 @@ export default function LoginPage() {
     register,
     handleSubmit,
     setError,
+    reset,
     formState: { errors, isSubmitting },
-  } = useForm({ defaultValues: { phoneNumber: "", password: "" } });
+  } = useForm({
+    resolver: yupResolver(schema),
+    defaultValues: { phoneNumber: "", password: "" },
+    mode: "onTouched",
+  });
 
   // The server error is stored as a root error: its type holds the HTTP status
   const serverError = errors.root?.serverError;
@@ -29,7 +45,7 @@ export default function LoginPage() {
   useEffect(() => {
     const hasSeen = localStorage.getItem("hasSeenOnboarding");
 
-    if (!hasSeen) [router.replace("/onboarding")];
+    if (!hasSeen) router.replace("/onboarding");
   }, []);
 
   const onSubmit = async (values) => {
@@ -51,11 +67,13 @@ export default function LoginPage() {
         return;
       }
 
+      reset()
       router.replace("/overview");
     } catch {
       setError("root.serverError", {
         type: "network",
-        message: "Cannot reach the server. Check your connection and try again.",
+        message:
+          "Cannot reach the server. Check your connection and try again.",
       });
     }
   };
@@ -68,8 +86,8 @@ export default function LoginPage() {
       >
         <LogoWithName />
 
-        <div className="flex flex-col gap-4 w-full md:flex-row">
-          <div className="flex flex-col gap-2 w-full md:max-w-xs">
+        <div className="flex flex-col gap-4 w-full md:flex-row md:justify-between">
+          <div className="flex flex-col gap-2 w-full md:max-w-xs md:mt-5">
             <p className="text-[44px] font-extrabold text-ink">
               Welcome <span className="text-lime-text">back</span>
             </p>
@@ -79,7 +97,7 @@ export default function LoginPage() {
             <div />
           </div>
 
-          <div className="flex flex-col gap-4 w-full">
+          <div className="flex flex-col gap-4 w-full md:max-w-md">
             <div className="flex flex-col gap-2 w-full">
               <label
                 htmlFor="phoneNumber"
@@ -91,9 +109,12 @@ export default function LoginPage() {
                 type="text"
                 id="phoneNumber"
                 {...register("phoneNumber")}
-                className={`px-5.5 py-4.5 placeholder:text-muted rounded-full ${hasCredentialError ? "outline-2 outline-error-line" : "outline-muted"} outline w-full bg-white`}
-                placeholder="0917 123 4567"
+                className={`px-5.5 py-4.5 placeholder:text-muted rounded-full ${errors.phoneNumber?.message || hasCredentialError ? "outline-2 outline-error-line" : "outline-muted"} outline w-full bg-white`}
+                placeholder="09171234567"
               />
+              {errors.phoneNumber?.message && (
+                <InlineError error={errors?.phoneNumber?.message} />
+              )}
             </div>
 
             <div className="flex flex-col gap-2 w-full">
@@ -103,13 +124,15 @@ export default function LoginPage() {
               >
                 Password
               </label>
-              <div className={`px-5.5 py-4.5 rounded-full ${hasCredentialError ? "outline-2 outline-error-line" : "outline-muted"} outline w-full bg-white text-[16px] flex flex-row gap-1`}>
+              <div
+                className={`px-5.5 py-4.5 rounded-full ${errors.password?.message || hasCredentialError ? "outline-2 outline-error-line" : "outline-muted"} outline w-full bg-white text-[16px] flex flex-row gap-1`}
+              >
                 <input
                   type={`${showPassword ? "text" : "password"}`}
                   id="password"
                   {...register("password")}
                   className="placeholder:text-muted flex-1 outline-none"
-                  placeholder="At least 8 characters"
+                  placeholder="Your password"
                 />
                 <button
                   type="button"
@@ -119,9 +142,15 @@ export default function LoginPage() {
                   {showPassword ? "Hide" : "Show"}
                 </button>
               </div>
+              {errors.password?.message && (
+                <InlineError error={errors?.password.message} />
+              )}
             </div>
 
-            <InlineError>{serverError?.message}</InlineError>
+            <InlineError
+              error={serverError && serverError.message}
+              noBg={false}
+            />
 
             <p className="text-slate font-medium text-[14px]">
               Forgot your password? Contact your provider.
@@ -131,9 +160,10 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="bg-dark-card text-white font-bold text-[18px] p-7.5 rounded-full w-full"
+                className="bg-dark-card text-white font-bold text-[18px] p-7.5 rounded-full w-full flex flex-row items-center justify-center gap-2"
               >
                 {isSubmitting ? "Logging in..." : "Log in"}
+                {isSubmitting && <ButtonSpinner />}
               </button>
               <div className="text-[15px] font-medium text-stale">
                 First time?{" "}
@@ -150,9 +180,10 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="bg-dark-card text-white font-bold text-[18px] p-7.5 rounded-full w-full"
+            className="bg-dark-card text-white font-bold text-[18px] p-7.5 rounded-full w-full flex flex-row items-center justify-center gap-2"
           >
             {isSubmitting ? "Logging in..." : "Log in"}
+            {isSubmitting && <ButtonSpinner />}
           </button>
           <div className="text-[15px] font-medium text-stale">
             First time?{" "}
