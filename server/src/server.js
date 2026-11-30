@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import { connectDB, disconnectDB } from "./config/db.js";
 import healthRoute from "./routes/health.route.js";
+import authRoute from "./routes/auth.route.js";
 
 
 connectDB()
@@ -18,7 +19,10 @@ app.use(
   }),
 );
 
+app.use(express.json());
+
 app.use(healthRoute);
+app.use("/auth", authRoute);
 
 const PORT = process.env.PORT || 5001;
 const server = app.listen(PORT, () => {

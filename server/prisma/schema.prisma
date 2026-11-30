@@ -11,3 +11,46 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  FARMER
+}
+
+model User {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  name        String?
+  phoneNumber String  @unique @db.VarChar(20)
+  role        Role    @default(FARMER)
+
+  passwordHash String?
+  
+  activationCodeHash String?
+  activationExpiresAt DateTime?
+  failedAttempts      Int       @default(0)
+  activatedAt         DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  device Device?
+}
+
+model Device {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  userId String @unique @db.Uuid
+  user   User   @relation(fields: [userId], references: [id])
+
+  name          String
+  deviceKeyHash String
+
+  createdAt DateTime @default(now())
+}
+
+model BlackListedToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}

@@ -3,6 +3,8 @@ allowBuilds:
 permissions:
   '@prisma/engines':
     build: false
+  bcrypt:
+    build: false
   prisma:
     build: false
     skills: false

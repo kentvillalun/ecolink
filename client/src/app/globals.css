@@ -26,6 +26,8 @@ html {
   --color-amber: #e8a33d; /* Runtime limit and alerts only */
   --color-amber-soft: #fce3b3; /* Alert pill background */
   --color-error: #b3261e; /* Log out and errors */
+  --color-error-soft: #fbe9e7; /* Inline error background */
+  --color-error-line: #d64545; /* Outline on fields with an error */
   --color-chip-gray: #e3e7e0; /* Offline status chips */
   --color-offline: #e1e6de; /* Device-offline hero card */
   --color-offline-line: #cbd3c8; /* Outline on the offline card */
