@@ -10,8 +10,9 @@ import Link from "next/link";
 import * as yup from "yup";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { ButtonSpinner } from "@/components/ui/ButtonSpinner";
+import { API_BASE_URL } from "@/lib/config";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
 
 const schema = yup.object().shape({
   phoneNumber: yup
@@ -51,7 +52,7 @@ export default function LoginPage() {
   const onSubmit = async (values) => {
     try {
       // credentials: "include" lets the browser store the server's cookie
-      const res = await fetch(`${API_URL}/auth/login`, {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

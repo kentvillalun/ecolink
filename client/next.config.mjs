@@ -11,6 +11,14 @@ const nextConfig = {
       },
     },
   },
+  async rewrites() {
+    const backendUrl =
+      process.env.NODE_ENV === "development" ? "http://localhost:5001" : "";
+
+      return [
+        { source: "/api/:path*", destination: `${backendUrl}/:path*`}
+      ]
+  },
 };
 
 export default nextConfig;

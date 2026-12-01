@@ -43,6 +43,8 @@ html {
   --shadow-nav: 0 6px 18px rgb(0, 0, 0, 0.035);
 
   --font-sans: var(--font-nunito);
+
+  
 }
 
 /* Layout sizes shared by BottomNav and AppScreen */
