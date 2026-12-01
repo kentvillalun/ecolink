@@ -1,0 +1,71 @@
+{
+  "name": "Ecolink",
+  "short_name": "Ecolink",
+  "description": "See your soil moisture, watering history and water use, and get alerts when the pump stops.",
+  "id": "/",
+  "start_url": "/overview",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "en",
+  "dir": "ltr",
+  "theme_color": "#F3F6EF",
+  "background_color": "#F3F6EF",
+  "categories": ["utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "/web-app-manifest-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/web-app-manifest-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/web-app-manifest-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/web-app-manifest-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/app-store-screenshots/01-track-your-soil.png",
+      "sizes": "1320x2868",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Track your soil, live"
+    },
+    {
+      "src": "/app-store-screenshots/02-water-at-the-right-time.png",
+      "sizes": "1320x2868",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Water right when the soil gets dry"
+    },
+    {
+      "src": "/app-store-screenshots/03-see-every-litre.png",
+      "sizes": "1320x2868",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "See every litre you use"
+    },
+    {
+      "src": "/app-store-screenshots/04-catch-problems-early.png",
+      "sizes": "1320x2868",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Catch problems early"
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="1000"><metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description><dc:creator>RealFaviconGenerator</dc:creator><dc:source>https://realfavicongenerator.net</dc:source></rdf:Description></rdf:RDF></metadata><style>
+    #light-icon {
+      display: inline;
+    }
+    #dark-icon {
+      display: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      #light-icon {
+        display: none;
+      }
+      #dark-icon {
+        display: inline;
+      }
+    }
+  </style><g id="light-icon"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="1000"><g clip-path="url(#SvgjsClipPath1047)"><rect width="1000" height="1000" fill="#ffffff"></rect><g transform="matrix(1.953125,0,0,1.953125,0,0)"><svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none"><g filter="url(#filter0_i_178_315)">
+<g clip-path="url(#clip0_178_315)">
+<rect width="512" height="512" fill="url(#paint0_linear_178_315)"></rect>
+<g filter="url(#filter1_i_178_315)">
+<path d="M0 222.606C71.68 123.385 174.08 98.5791 266.24 189.532C348.16 272.216 440.32 272.216 512 181.263V512H0V222.606Z" fill="url(#paint1_linear_178_315)"></path>
+</g>
+</g>
+</g><defs>
+<filter id="filter0_i_178_315" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"></feBlend>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"></feColorMatrix>
+<feOffset dy="3.072"></feOffset>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"></feComposite>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.28 0"></feColorMatrix>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_178_315"></feBlend>
+</filter>
+<filter id="filter1_i_178_315" x="0" y="133.12" width="512" height="386.409" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"></feBlend>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"></feColorMatrix>
+<feOffset dy="13.5529"></feOffset>
+<feGaussianBlur stdDeviation="3.76471"></feGaussianBlur>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"></feComposite>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.42 0"></feColorMatrix>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_178_315"></feBlend>
+</filter>
+<linearGradient id="paint0_linear_178_315" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+<stop stop-color="#15271D"></stop>
+<stop offset="1" stop-color="#0C1711"></stop>
+</linearGradient>
+<linearGradient id="paint1_linear_178_315" x1="256" y1="133.12" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+<stop stop-color="#86DB3F"></stop>
+<stop offset="0.5" stop-color="#6FCB2E"></stop>
+<stop offset="1" stop-color="#4DA815"></stop>
+</linearGradient>
+<clipPath id="clip0_178_315">
+<rect width="512" height="512" fill="white"></rect>
+</clipPath>
+<clipPath id="SvgjsClipPath1047"><rect width="1000" height="1000" x="0" y="0" rx="500" ry="500"></rect></clipPath></defs></svg></g></g></svg></g><g id="dark-icon"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="1000"><g clip-path="url(#SvgjsClipPath1048)"><rect width="1000" height="1000" fill="#ffffff"></rect><g transform="matrix(1.953125,0,0,1.953125,0,0)"><svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none"><g filter="url(#filter0_i_178_365)">
+<g clip-path="url(#clip0_178_365)">
+<rect width="512" height="512" fill="url(#paint0_linear_178_365)"></rect>
+<g filter="url(#filter1_i_178_365)">
+<path d="M0 222.606C71.68 123.385 174.08 98.5791 266.24 189.532C348.16 272.216 440.32 272.216 512 181.263V512H0V222.606Z" fill="url(#paint1_linear_178_365)"></path>
+</g>
+</g>
+</g><defs>
+<filter id="filter0_i_178_365" x="0" y="0" width="512" height="512" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"></feBlend>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"></feColorMatrix>
+<feOffset dy="3.072"></feOffset>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"></feComposite>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.28 0"></feColorMatrix>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_178_365"></feBlend>
+</filter>
+<filter id="filter1_i_178_365" x="0" y="133.12" width="512" height="386.409" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"></feBlend>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"></feColorMatrix>
+<feOffset dy="13.5529"></feOffset>
+<feGaussianBlur stdDeviation="3.76471"></feGaussianBlur>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"></feComposite>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.22 0"></feColorMatrix>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_178_365"></feBlend>
+</filter>
+<linearGradient id="paint0_linear_178_365" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+<stop stop-color="#8BDB3F"></stop>
+<stop offset="1" stop-color="#4DA815"></stop>
+</linearGradient>
+<linearGradient id="paint1_linear_178_365" x1="256" y1="133.12" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+<stop stop-color="#1E3327"></stop>
+<stop offset="1" stop-color="#0C1711"></stop>
+</linearGradient>
+<clipPath id="clip0_178_365">
+<rect width="512" height="512" fill="white"></rect>
+</clipPath>
+<clipPath id="SvgjsClipPath1048"><rect width="1000" height="1000" x="0" y="0" rx="500" ry="500"></rect></clipPath></defs></svg></g></g></svg></g></svg>
