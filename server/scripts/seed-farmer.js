@@ -4,19 +4,11 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma, disconnectDB } from "../src/config/db.js";
 import { normalizePhone } from "../src/utils/phone.js";
+import { generateActivationCode } from "../src/utils/generateActivationCode.js";
 
 const CODE_LENGTH = 8;
 const CODE_EXPIRY_DAYS = 7;
 const SALT_ROUNDS = 10;
-
-// crypto.randomInt, not Math.random: Math.random is predictable
-const generateActivationCode = (length) => {
-  let code = "";
-  for (let i = 0; i < length; i++) {
-    code += crypto.randomInt(0, 10);
-  }
-  return code;
-};
 
 const run = async () => {
   const [phoneArg, nameArg, deviceNameArg] = process.argv.slice(2);

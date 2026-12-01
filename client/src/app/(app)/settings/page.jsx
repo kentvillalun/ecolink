@@ -26,13 +26,11 @@ export default function SettingsPage() {
   const [refetchCount, setRefetchCount] = useState(0);
   const {
     data: userData,
-    isLoading,
     isError,
   } = useFetch({ url: "/auth/me", refetchCount });
 
   const handleRefetchCount = () => setRefetchCount((prev) => prev + 1);
 
-  console.log(userData);
   const showToast = (message, type = "success") => {
     clearTimeout(toastTimer.current);
     setToast({ open: true, message, type });
@@ -74,18 +72,36 @@ export default function SettingsPage() {
           <ul>
             <SettingsRow
               label="Name"
-              value={isError ? "—" : userData?.data?.name ?? <Skeleton width={120} />}
+              value={
+                isError
+                  ? "—"
+                  : (userData?.data?.name ?? <Skeleton width={120} />)
+              }
             />
             <SettingsRow
               label="Phone number"
-              value={isError ? "—" : userData?.data?.phoneNumber ?? <Skeleton width={120} />}
+              value={
+                isError
+                  ? "—"
+                  : (userData?.data?.phoneNumber ?? <Skeleton width={120} />)
+              }
             />
             <button className="" onClick={handleLogout} ref={hapticTrigger}>
               <SettingsRow label="Log out" tone="danger" />
             </button>
           </ul>
         </Card>
-        {isError && <div className="text-sm my-5">We cannot get your account information. <button className="font-bold text-lime-text" onClick={handleRefetchCount}>Please try again</button></div>}
+        {isError && (
+          <div className="text-sm my-5">
+            We cannot get your account information.{" "}
+            <button
+              className="font-bold text-lime-text"
+              onClick={handleRefetchCount}
+            >
+              Please try again
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="flex flex-col gap-1">

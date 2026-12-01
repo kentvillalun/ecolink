@@ -8,6 +8,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed:farmer": "node scripts/seed-farmer.js",
+    "reset:farmer": "node scripts/reset-farmer.js",
     "postinstall": "prisma skills sync || exit 0"
   },
   "keywords": [],
