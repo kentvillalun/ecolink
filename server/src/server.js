@@ -4,6 +4,8 @@ import cors from "cors";
 import { connectDB, disconnectDB } from "./config/db.js";
 import healthRoute from "./routes/health.route.js";
 import authRoute from "./routes/auth.route.js";
+import deviceRoute from "./routes/device.route.js";
+import dashboardRoute from "./routes/dashboard.route.js";
 import cookieParser from "cookie-parser";
 
 connectDB();
@@ -24,6 +26,8 @@ app.use(cookieParser());
 
 app.use(healthRoute);
 app.use("/auth", authRoute);
+app.use("/device", deviceRoute);
+app.use("/dashboard", dashboardRoute);
 
 const PORT = process.env.PORT || 5001;
 const server = app.listen(PORT, () => {
