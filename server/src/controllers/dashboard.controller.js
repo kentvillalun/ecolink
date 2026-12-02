@@ -15,9 +15,21 @@ import { DAY_MS, dayKey, addDays } from "../utils/dates.js";
 // (the ESP32 sends about every 10 seconds).
 const OFFLINE_AFTER_SECONDS = 40;
 
+// A manual run request is dropped if the device has not picked it up by then
+const COMMAND_EXPIRY_SECONDS = 45;
+
 const RANGE_DAYS = { today: 1, "7d": 7, "30d": 30 };
 
 const round1 = (number) => Math.round(number * 10) / 10;
+
+// Online means the device posted recently. A device that never posted
+// has no state yet, so it is offline.
+const isDeviceOnline = (state, now) => {
+  if (!state) return false;
+
+  const secondsSinceLastPost = (now - state.lastSeenAt) / 1000;
+  return secondsSinceLastPost < OFFLINE_AFTER_SECONDS;
+};
 
 // Shape of one watering for the detail page. Written out field by field so
 // internal columns never leak to the client.
@@ -73,14 +85,7 @@ const getOverview = async (req, res) => {
     const todayKey = dayKey(now);
     const state = device.state;
 
-    // Online means the device posted recently. A device that never posted
-    // has no state yet, so it is offline.
-    let online = false;
-
-    if (state) {
-      const secondsSinceLastPost = (now - state.lastSeenAt) / 1000;
-      online = secondsSinceLastPost < OFFLINE_AFTER_SECONDS;
-    }
+    const online = isDeviceOnline(state, now);
 
     // Last 2 days of waterings is enough to find everything from today
     const [recentEvents, lastEvent] = await Promise.all([
@@ -332,4 +337,71 @@ const getHistoryDetail = async (req, res) => {
   }
 };
 
-export { getOverview, getHistory, getHistoryDetail };
+// "Water now" for demos. We only save the request. The ESP32 picks it up in
+// the response to its next readings post, so it can take up to ~10 seconds.
+// A manual run skips the cooldown and the soil check and runs for a fixed
+// time, but the ESP32 still decides whether it is safe to start.
+const startPump = async (req, res) => {
+  try {
+    const device = await prisma.device.findUnique({
+      where: { userId: req.user.id },
+      select: {
+        id: true,
+        runtimeLimitSeconds: true,
+        manualRunSeconds: true,
+        state: { select: { lastSeenAt: true, pumpState: true } },
+      },
+    });
+
+    if (!device) {
+      return sendError(res, STATUS.NOT_FOUND, "No device found");
+    }
+
+    const now = new Date();
+    const state = device.state;
+
+    if (!isDeviceOnline(state, now)) {
+      return sendError(res, STATUS.CONFLICT, "The device is offline");
+    }
+
+    if (state.pumpState === "RUNNING") {
+      return sendError(res, STATUS.CONFLICT, "The pump is already running");
+    }
+
+    if (state.pumpState === "FAULT") {
+      return sendError(res, STATUS.CONFLICT, "The pump has a fault");
+    }
+
+    // Clear old requests first, so anything left is still waiting
+    await prisma.deviceCommand.deleteMany({
+      where: { deviceId: device.id, expiresAt: { lte: now } },
+    });
+
+    const waiting = await prisma.deviceCommand.findFirst({
+      where: { deviceId: device.id },
+    });
+
+    if (waiting) {
+      return sendError(res, STATUS.CONFLICT, "A manual run is already requested");
+    }
+
+    const command = await prisma.deviceCommand.create({
+      data: {
+        deviceId: device.id,
+        // Never longer than the runtime limit
+        durationSeconds: Math.min(
+          device.manualRunSeconds,
+          device.runtimeLimitSeconds,
+        ),
+        expiresAt: new Date(now.getTime() + COMMAND_EXPIRY_SECONDS * 1000),
+      },
+      select: { id: true, durationSeconds: true, expiresAt: true },
+    });
+
+    return sendSuccess(res, STATUS.ACCEPTED, { command });
+  } catch (error) {
+    return sendServerError(res, "Start pump error", error);
+  }
+};
+
+export { getOverview, getHistory, getHistoryDetail, startPump };

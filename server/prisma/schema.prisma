@@ -78,6 +78,9 @@ model Device {
   runtimeLimitSeconds   Int @default(480)
   cooldownSeconds       Int @default(1800)
 
+  // How long one manual "water now" run lasts. It can never exceed the runtime limit.
+  manualRunSeconds Int @default(30)
+
   // Calibration. Null until measured.
   pulsesPerLitre Float?
   soilDryRaw     Int?
@@ -86,9 +89,10 @@ model Device {
   createdAt DateTime @default(now())
   updatedAt DateTime? @updatedAt
 
-  state  DeviceState?
-  events Event[]
-  alerts Alert[]
+  state    DeviceState?
+  events   Event[]
+  alerts   Alert[]
+  commands DeviceCommand[]
 }
 
 // Latest values from the ESP32. One row per device, overwritten on every post.
@@ -179,4 +183,22 @@ model BlackListedToken {
   token     String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
+}
+
+// A manual "water now" request from the farmer. The ESP32 receives it in the
+// response to its next readings post. It ignores the soil level and the
+// cooldown, and runs for durationSeconds. The server stops offering it once
+// the device reports the manual run, or when it expires, so an old request
+// never fires after the device comes back online.
+model DeviceCommand {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  deviceId String @db.Uuid
+  device   Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  durationSeconds Int
+  createdAt       DateTime @default(now())
+  expiresAt       DateTime
+
+  @@index([deviceId, expiresAt])
 }

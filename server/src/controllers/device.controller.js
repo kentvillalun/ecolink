@@ -39,9 +39,26 @@ const postReadings = async (req, res) => {
       update: state,
     });
 
+    // The device reports the manual run, so the request is done
+    if (data.pumpState === "RUNNING" && data.pumpSource === "MANUAL") {
+      await prisma.deviceCommand.deleteMany({
+        where: { deviceId: req.device.id },
+      });
+    }
+
+    // Offer the waiting manual run, unless the pump is already running
+    const command =
+      data.pumpState === "RUNNING"
+        ? null
+        : await prisma.deviceCommand.findFirst({
+            where: { deviceId: req.device.id, expiresAt: { gt: new Date() } },
+            orderBy: { createdAt: "desc" },
+            select: { id: true, durationSeconds: true, expiresAt: true },
+          });
+
     const { id, ...config } = req.device;
 
-    return sendSuccess(res, STATUS.OK, { config });
+    return sendSuccess(res, STATUS.OK, { config, command });
   } catch (error) {
     return sendServerError(res, "Post readings error", error);
   }
