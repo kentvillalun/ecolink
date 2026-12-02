@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "seed:farmer": "node scripts/seed-farmer.js",
     "reset:farmer": "node scripts/reset-farmer.js",
+    "simulate:device": "node scripts/simulate-device.js",
     "postinstall": "prisma skills sync || exit 0"
   },
   "keywords": [],

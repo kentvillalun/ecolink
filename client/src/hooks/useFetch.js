@@ -16,7 +16,6 @@ export const useFetch = ({ url, refetchCount }) => {
     const fetchData = async () => {
       try {
         setIsLoading(true);
-        setIsError(false);
 
         const response = await fetch(`${API_BASE_URL}${url}`, {
           method: "GET",
@@ -38,6 +37,8 @@ export const useFetch = ({ url, refetchCount }) => {
         }
 
         setData(result);
+        // Cleared only on success, so a failing refetch does not flicker
+        setIsError(false);
       } catch {
         setIsError(true);
         setError("Fetching failed");

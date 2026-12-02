@@ -1,15 +1,29 @@
 import Image from "next/image";
-import { ChevronDownIcon } from "@heroicons/react/24/solid";
 import { Card } from "@/components/ui/Card";
-import { Pill } from "@/components/ui/Pill";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { Stat } from "@/components/ui/Stat";
+
+export const RANGE_OPTIONS = [
+  { value: "today", label: "Today" },
+  { value: "7d", label: "Last 7 days" },
+  { value: "30d", label: "Last 30 days" },
+];
 
 // Dark summary card at the top of History: total litres, a small bar
 // for each day, and three stats underneath.
 //
 // days: [{ label: "S", height: 44, isToday: false }, ...]
 //       height is the bar height in px (max 44).
-export const WaterUsedCard = ({ total, days, waterings, pumpMinutes, alerts }) => {
+// range / onRangeChange: the selected option value from RANGE_OPTIONS.
+export const WaterUsedCard = ({
+  total,
+  days,
+  waterings,
+  pumpMinutes,
+  alerts,
+  range,
+  onRangeChange,
+}) => {
   return (
     <Card variant="dark" className="flex flex-col gap-1 px-6 py-4.5">
       <Image
@@ -22,10 +36,12 @@ export const WaterUsedCard = ({ total, days, waterings, pumpMinutes, alerts }) =
 
       <div className="relative flex items-center justify-between">
         <p className="text-label text-white/70">Water used</p>
-        <Pill tone="glass">
-          Last 7 days
-          <ChevronDownIcon className="-ml-1 size-3.5" />
-        </Pill>
+        <Dropdown
+          ariaLabel="Date range"
+          value={range}
+          options={RANGE_OPTIONS}
+          onChange={onRangeChange}
+        />
       </div>
 
       {/* Total + daily bars */}

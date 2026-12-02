@@ -6,6 +6,7 @@ import healthRoute from "./routes/health.route.js";
 import authRoute from "./routes/auth.route.js";
 import deviceRoute from "./routes/device.route.js";
 import dashboardRoute from "./routes/dashboard.route.js";
+import historyRoute from "./routes/history.route.js";
 import cookieParser from "cookie-parser";
 
 connectDB();
@@ -27,6 +28,7 @@ app.use(cookieParser());
 app.use(healthRoute);
 app.use("/auth", authRoute);
 app.use("/device", deviceRoute);
+app.use("/dashboard/history", historyRoute);
 app.use("/dashboard", dashboardRoute);
 
 const PORT = process.env.PORT || 5001;

@@ -8,7 +8,12 @@ import {
   sendError,
   sendServerError,
 } from "../utils/response.js";
-import { activateSchema, loginSchema } from "../validators/auth.schema.js";
+import {
+  activateSchema,
+  loginSchema,
+  updateNameSchema,
+} from "../validators/auth.schema.js";
+import { isDeviceOnline } from "../utils/deviceStatus.js";
 
 const TOKEN_EXPIRY_DAYS = Number(process.env.TOKEN_EXPIRY_DAYS) || 7;
 // Same message for every failure, so it never reveals whether a number exists
@@ -158,6 +163,14 @@ const me = async (req, res) => {
         name: true,
         role: true,
         phoneNumber: true,
+        device: {
+          select: {
+            name: true,
+            startThresholdPercent: true,
+            stopThresholdPercent: true,
+            state: { select: { lastSeenAt: true } },
+          },
+        },
       },
     });
 
@@ -165,9 +178,46 @@ const me = async (req, res) => {
       return sendError(res, STATUS.NOT_FOUND, "User not found");
     }
 
-    sendSuccess(res, STATUS.OK, { data: user });
+    const { device, ...account } = user;
+
+    sendSuccess(res, STATUS.OK, {
+      data: {
+        ...account,
+        // null when the account has no device
+        device: device
+          ? {
+              name: device.name,
+              online: isDeviceOnline(device.state, new Date()),
+              lastSeenAt: device.state?.lastSeenAt ?? null,
+              startThresholdPercent: device.startThresholdPercent,
+              stopThresholdPercent: device.stopThresholdPercent,
+            }
+          : null,
+      },
+    });
   } catch (error) {
     return sendServerError(res, "Me error", error);
+  }
+};
+
+// Lets the farmer set their own name (it starts empty)
+const updateName = async (req, res) => {
+  try {
+    const parsed = updateNameSchema.safeParse(req.body ?? {});
+
+    if (!parsed.success) {
+      return sendError(res, STATUS.BAD_REQUEST, parsed.error.issues[0].message);
+    }
+
+    const user = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { name: parsed.data.name },
+      select: { name: true },
+    });
+
+    sendSuccess(res, STATUS.OK, { data: user });
+  } catch (error) {
+    return sendServerError(res, "Update name error", error);
   }
 };
 
@@ -200,4 +250,4 @@ const logout = async (req, res) => {
   }
 };
 
-export { activate, login, me, logout };
+export { activate, login, me, updateName, logout };
