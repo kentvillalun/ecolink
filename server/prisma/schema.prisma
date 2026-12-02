@@ -16,6 +16,32 @@ enum Role {
   FARMER
 }
 
+enum PumpState {
+  IDLE
+  RUNNING
+  COOLDOWN
+  FAULT
+}
+
+enum PumpSource {
+  AUTO
+  MANUAL
+}
+
+enum EventStopReason {
+  TARGET_REACHED
+  RUNTIME_LIMIT
+  MANUAL_STOP
+  SENSOR_FAULT
+  INTERRUPTED
+}
+
+enum AlertType {
+  PUMP_PAUSED
+  SENSOR_PROBLEM
+  DEVICE_OFFLINE
+}
+
 model User {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 
@@ -24,8 +50,8 @@ model User {
   role        Role    @default(FARMER)
 
   passwordHash String?
-  
-  activationCodeHash String?
+
+  activationCodeHash  String?
   activationExpiresAt DateTime?
   failedAttempts      Int       @default(0)
   activatedAt         DateTime?
@@ -43,9 +69,109 @@ model Device {
   user   User   @relation(fields: [userId], references: [id])
 
   name          String
-  deviceKeyHash String
+  deviceKeyHash String @unique
+
+  // Watering settings. Sent to the ESP32 in the response to its data posts.
+  // The defaults are placeholders until they are measured on the real setup.
+  startThresholdPercent Int @default(30)
+  stopThresholdPercent  Int @default(60)
+  runtimeLimitSeconds   Int @default(480)
+  cooldownSeconds       Int @default(1800)
+
+  // Calibration. Null until measured.
+  pulsesPerLitre Float?
+  soilDryRaw     Int?
+  soilWetRaw     Int?
 
   createdAt DateTime @default(now())
+  updatedAt DateTime? @updatedAt
+
+  state  DeviceState?
+  events Event[]
+  alerts Alert[]
+}
+
+// Latest values from the ESP32. One row per device, overwritten on every post.
+// The device is offline when now() - lastSeenAt is over 35 to 40 seconds.
+model DeviceState {
+  deviceId String @id @db.Uuid
+  device   Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  lastSeenAt DateTime @default(now())
+
+  // Null when a sensor is failing.
+  soilMoisturePercent Float?
+  soilRaw             Int?
+  temperatureC        Float?
+  humidityPercent     Float?
+  flowRateLpm         Float?
+
+  // Mirror of the state the ESP32 holds. The ESP32 is the source of truth.
+  pumpState  PumpState   @default(IDLE)
+  pumpSource PumpSource?
+}
+
+// One row per watering. The ESP32 builds the record and retries until the
+// server acknowledges it, so the server upserts on (deviceId, eventId).
+// The ESP32 posts only finished events. After a power cut it reports the
+// watering as INTERRUPTED, with endedAt, durationSeconds and litres null.
+model Event {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  deviceId String @db.Uuid
+  device   Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  // Created by the ESP32 when the watering starts.
+  eventId String @db.VarChar(64)
+
+  startSource PumpSource
+  stopReason  EventStopReason?
+
+  startedAt       DateTime
+  endedAt         DateTime?
+  durationSeconds Int?
+  litres          Float?
+
+  soilMoistureStartPercent Float?
+  soilMoistureEndPercent   Float?
+  temperatureStartC        Float?
+  humidityStartPercent     Float?
+
+  // The thresholds in force when the watering started.
+  startThresholdPercent Int
+  stopThresholdPercent  Int
+
+  // Readings taken while the pump ran, for the History chart.
+  samples Json?
+
+  createdAt DateTime @default(now())
+
+  alerts Alert[]
+
+  @@unique([deviceId, eventId])
+  @@index([deviceId, startedAt])
+}
+
+// Insert a new alert only when no active alert (clearedAt = null) of the same
+// type exists for the device. Delivery to the farmer is tracked by pushSentAt.
+model Alert {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+
+  deviceId String @db.Uuid
+  device   Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  // The watering that caused it, when there is one (for example a runtime
+  // limit stop). Device offline and sensor problem have no event.
+  eventId String? @db.Uuid
+  event   Event?  @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  type       AlertType
+  startedAt  DateTime  @default(now())
+  clearedAt  DateTime?
+  pushSentAt DateTime?
+
+  @@index([deviceId, type, clearedAt])
+  @@index([deviceId, startedAt])
 }
 
 model BlackListedToken {
