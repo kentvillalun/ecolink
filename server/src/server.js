@@ -13,6 +13,10 @@ connectDB();
 
 const app = express();
 
+// Render puts a proxy in front of the server. Trust one hop so req.ip is the
+// real client address, which the rate limiter relies on.
+app.set("trust proxy", 1);
+
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN || "http://localhost:3000",

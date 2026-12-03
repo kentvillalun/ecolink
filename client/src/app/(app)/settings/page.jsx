@@ -5,7 +5,6 @@ import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { SettingsRow } from "@/components/settings/SettingsRow";
-import { Toggle } from "@/components/settings/Toggle";
 import { SetNameControl } from "@/components/settings/SetNameControl";
 import { Toast } from "@/components/ui/Toast";
 import { useRef, useState } from "react";
@@ -171,19 +170,6 @@ export default function SettingsPage() {
               label="Pump on / off"
               description="Set during device setup"
               value={getThresholdsValue()}
-            />
-          </ul>
-        </Card>
-      </section>
-
-      <section className="flex flex-col gap-1">
-        <SectionLabel>Notifications</SectionLabel>
-        <Card>
-          <ul>
-            <SettingsRow
-              label="Push notifications"
-              description="On iPhone, add EcoLink to your Home Screen first."
-              value={<Toggle on label="Push notifications" />}
             />
           </ul>
         </Card>

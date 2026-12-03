@@ -64,6 +64,40 @@ const postReadings = async (req, res) => {
   }
 };
 
+// A watering that hit the runtime limit pauses the pump, so the farmer gets a
+// PUMP_PAUSED alert. A later watering that reaches its target clears it.
+// Only one alert is active at a time, and a retry of the same event must not
+// create a second one.
+const syncPumpPausedAlert = async (deviceId, event) => {
+  if (event.stopReason === "RUNTIME_LIMIT") {
+    const existing = await prisma.alert.findFirst({
+      where: {
+        deviceId,
+        type: "PUMP_PAUSED",
+        OR: [{ clearedAt: null }, { eventId: event.id }],
+      },
+    });
+
+    if (!existing) {
+      await prisma.alert.create({
+        data: {
+          deviceId,
+          eventId: event.id,
+          type: "PUMP_PAUSED",
+          startedAt: event.endedAt ?? new Date(),
+        },
+      });
+    }
+  }
+
+  if (event.stopReason === "TARGET_REACHED") {
+    await prisma.alert.updateMany({
+      where: { deviceId, type: "PUMP_PAUSED", clearedAt: null },
+      data: { clearedAt: new Date() },
+    });
+  }
+};
+
 // The ESP32 posts each finished watering here. It keeps the record and retries
 // until we answer 200, so the same event can arrive more than once. Upserting
 // on (deviceId, eventId) makes a repeat update the same row, not add a new one.
@@ -95,11 +129,13 @@ const postEvent = async (req, res) => {
     };
 
     // The device comes from the key, never from the request body
-    await prisma.event.upsert({
+    const event = await prisma.event.upsert({
       where: { deviceId_eventId: { deviceId: req.device.id, eventId } },
       create: { deviceId: req.device.id, eventId, ...fields },
       update: fields,
     });
+
+    await syncPumpPausedAlert(req.device.id, event);
 
     return sendSuccess(res, STATUS.OK, { eventId });
   } catch (error) {

@@ -10,8 +10,8 @@ import Link from "next/link";
 import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { ButtonSpinner } from "@/components/ui/ButtonSpinner";
+import { API_BASE_URL } from "@/lib/config";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const schema = yup.object().shape({
   phoneNumber: yup
@@ -73,7 +73,7 @@ export default function ActivatePage() {
 
   const onSubmit = async (values) => {
     try {
-      const res = await fetch(`${API_URL}/auth/activate`, {
+      const res = await fetch(`${API_BASE_URL}/auth/activate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

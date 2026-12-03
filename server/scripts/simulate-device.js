@@ -1,6 +1,7 @@
 // Pretends to be the ESP32, so the dashboard can be built and tested without hardware.
 // It talks to the real server the same way the firmware will.
 // Usage: pnpm simulate:device   (needs DEVICE_KEY in server/.env, the plain key from seed:farmer)
+// Optional in server/.env: API_URL, SOIL_START (starting soil %), DRY_RATE (soil % lost per second)
 import "dotenv/config";
 import crypto from "crypto";
 
@@ -9,7 +10,7 @@ const DEVICE_KEY = process.env.DEVICE_KEY;
 
 const SEND_SECONDS = 10; // how often the ESP32 posts its readings
 const SAMPLE_SECONDS = 5; // one chart point while the pump runs
-const DRY_RATE = 0.05; // soil % lost per second (faster than real, so demos are quick)
+const DRY_RATE = Number(process.env.DRY_RATE ?? 0.05); // soil % lost per second (faster than real, so demos are quick)
 const WET_RATE = 0.6; // soil % gained per second while the pump runs
 const FLOW_LPM = 2; // litres per minute while the pump runs
 
@@ -30,6 +31,7 @@ const sim = {
   run: null, // the watering in progress, or null
   cooldownLeft: 0, // seconds
   lastCommandId: null,
+  cooldownHintShown: false,
   pendingEvents: [], // finished waterings the server has not confirmed yet
 };
 
@@ -146,8 +148,15 @@ const sendReadings = async () => {
 
   if (!result) return;
 
-  log(`Sent: soil ${round1(sim.soil)}%, pump ${getPumpState()}`);
+  const cooldownText = sim.cooldownLeft > 0 ? ` (${sim.cooldownLeft}s left)` : "";
+  log(`Sent: soil ${round1(sim.soil)}%, pump ${getPumpState()}${cooldownText}`);
   sim.config = result.config;
+
+  // The soil dries faster here than in real life, so a long cooldown looks like a stuck pump
+  if (!sim.cooldownHintShown && sim.config.cooldownSeconds > 120) {
+    sim.cooldownHintShown = true;
+    log(`Cooldown is ${sim.config.cooldownSeconds}s. For demos, set Device.cooldownSeconds to about 60.`);
+  }
 
   // A command is a request. Only start if the pump is free, and never twice for the same id.
   const { command } = result;
@@ -200,6 +209,7 @@ const tick = async () => {
   if (sim.cooldownLeft > 0) {
     sim.cooldownLeft -= 1;
   } else if (sim.soil <= sim.config.startThresholdPercent) {
+    log(`Soil ${round1(sim.soil)}% is at or below ${sim.config.startThresholdPercent}%`);
     startRun("AUTO");
     await sendReadings();
   }
