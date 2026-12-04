@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+!.env.*.example
+/include/Secrets.h
+/include/WifiCredentials.local.h
+/include/TelemetryCredentials.local.h
+secrets.ini
+/.pio/
+*.bin
+*.elf
+*.hex
+*.exe
+/.vscode/

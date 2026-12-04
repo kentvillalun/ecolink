@@ -1,0 +1,185 @@
+#include "PumpSimulation.h"
+
+#ifdef ECOLINK_PUMP_SIM
+#include <Arduino.h>
+#include <cstring>
+
+#include "BoardConfig.h"
+
+namespace {
+using State = PumpController::State;
+using Source = PumpController::Source;
+using Reason = PumpController::Reason;
+using StartResult = PumpController::StartResult;
+constexpr uint8_t serialBytesPerPoll = 24;
+
+const char* stateLabel(State state) {
+    switch (state) {
+        case State::Idle: return "IDLE";
+        case State::Running: return "RUNNING";
+        case State::Cooldown: return "COOLDOWN";
+        case State::Fault: return "FAULT";
+    }
+    return "unknown";
+}
+
+const char* sourceLabel(Source source) {
+    switch (source) {
+        case Source::None: return "null";
+        case Source::Auto: return "AUTO";
+        case Source::Manual: return "MANUAL";
+    }
+    return "unknown";
+}
+
+const char* reasonLabel(Reason reason) {
+    switch (reason) {
+        case Reason::None: return "none";
+        case Reason::ManualComplete: return "MANUAL_COMPLETE";
+        case Reason::LocalStop: return "LOCAL_STOP";
+        case Reason::RuntimeLimit: return "RUNTIME_LIMIT";
+        case Reason::SensorFault: return "SENSOR_FAULT";
+        case Reason::NoFlow: return "NO_FLOW";
+        case Reason::OutputFault: return "OUTPUT_FAULT";
+    }
+    return "unknown";
+}
+
+const char* startLabel(StartResult result) {
+    switch (result) {
+        case StartResult::Started: return "accepted";
+        case StartResult::Disarmed: return "rejected: disarmed";
+        case StartResult::Busy: return "rejected: already running";
+        case StartResult::CoolingDown: return "rejected: cooldown";
+        case StartResult::FaultLatched: return "rejected: fault latched";
+        case StartResult::SensorUnavailable: return "rejected: control input unavailable";
+        case StartResult::Invalid: return "rejected: invalid request";
+    }
+    return "rejected";
+}
+
+uint32_t parseDurationMs(const char* text) {
+    uint32_t seconds = 0;
+    for (; *text; ++text) {
+        if (*text < '0' || *text > '9') {
+            return 0;
+        }
+        const uint32_t digit = *text - '0';
+        if (seconds > (UINT32_MAX / 1000 - digit) / 10) {
+            return 0;
+        }
+        seconds = seconds * 10 + digit;
+    }
+    return seconds * 1000;
+}
+}
+
+PumpSimulation::PumpSimulation()
+    : controller_({BoardConfig::pumpSimulationRuntimeMs, BoardConfig::pumpSimulationCooldownMs,
+                   BoardConfig::pumpSimulationPrimingMs, BoardConfig::soilFreshnessMs,
+                   BoardConfig::flowFreshnessMs}),
+      output_(BoardConfig::pumpSimulationPin, PumpOutput::Polarity::ActiveHigh),
+      lastReported_(controller_.status()) {}
+
+bool PumpSimulation::begin() {
+    ready_ = output_.begin();
+    return ready_;
+}
+
+void PumpSimulation::recordSoil(bool valid, uint32_t sampledAt) {
+    inputs_.soilValid = valid;
+    inputs_.soilAt = sampledAt;
+    tick();
+}
+
+void PumpSimulation::recordFlow(bool valid, uint32_t sampledAt, uint32_t windowMs, uint64_t pulses) {
+    inputs_.flowValid = valid;
+    inputs_.flowAt = sampledAt;
+    inputs_.flowWindowMs = windowMs;
+    inputs_.pulses = pulses;
+    tick();
+}
+
+void PumpSimulation::printStatus() const {
+    const auto status = controller_.status();
+    Serial.printf("Pump sim %s source=%s armed=%s reason=%s\r\n", stateLabel(status.state),
+                  sourceLabel(status.source), status.armed ? "yes" : "no", reasonLabel(status.reason));
+}
+
+void PumpSimulation::syncOutput(uint32_t now) {
+    if (!output_.apply(controller_.status().state == State::Running)) {
+        controller_.failOutput(now);
+        output_.apply(false);
+    }
+    const auto status = controller_.status();
+    if (status.state != lastReported_.state || status.source != lastReported_.source ||
+        status.reason != lastReported_.reason || status.armed != lastReported_.armed) {
+        lastReported_ = status;
+        printStatus();
+    }
+}
+
+void PumpSimulation::tick() {
+    if (ready_) {
+        const uint32_t now = millis();
+        controller_.update(now, inputs_);
+        syncOutput(now);
+    }
+}
+
+void PumpSimulation::handleCommand(uint32_t now) {
+    if (std::strcmp(line_, "arm") == 0) {
+        if (!controller_.arm()) {
+            Serial.println("Pump sim arm rejected: fault latched.");
+        }
+    } else if (std::strcmp(line_, "clear") == 0) {
+        if (!controller_.clearFault(now, inputs_)) {
+            Serial.println("Pump sim clear rejected: requires a fault and healthy inputs.");
+        }
+    } else if (std::strcmp(line_, "stop") == 0) {
+        controller_.stop(now);
+    } else if (std::strcmp(line_, "status") == 0) {
+        printStatus();
+    } else if (std::strcmp(line_, "auto") == 0 || std::strncmp(line_, "manual ", 7) == 0) {
+        const bool manual = line_[0] == 'm';
+        const auto result = controller_.start(manual ? Source::Manual : Source::Auto,
+                                              manual ? parseDurationMs(line_ + 7) : 0, now, inputs_);
+        syncOutput(now);
+        const bool outputFailed = result == StartResult::Started && controller_.status().state == State::Fault;
+        Serial.printf("Pump sim start %s.\r\n", outputFailed ? "rejected: output fault" : startLabel(result));
+        return;
+    } else {
+        Serial.println("Pump sim invalid command. Use status, arm, auto, manual <seconds>, stop, or clear.");
+    }
+    syncOutput(now);
+}
+
+void PumpSimulation::pollSerial() {
+    if (!ready_) {
+        return;
+    }
+    for (uint8_t i = 0; i < serialBytesPerPoll && Serial.available() > 0; ++i) {
+        const int ch = Serial.read();
+        if (ch < 0) {
+            return;
+        }
+        if (ch == '\r' || ch == '\n') {
+            if (discardLine_) {
+                Serial.println("Pump sim malformed or oversized command rejected.");
+            } else if (lineLength_ > 0) {
+                line_[lineLength_] = '\0';
+                tick();
+                handleCommand(millis());
+            }
+            discardLine_ = false;
+            lineLength_ = 0;
+        } else if (!discardLine_) {
+            if (ch < ' ' || ch > '~' || lineLength_ == sizeof(line_) - 1) {
+                discardLine_ = true;
+            } else {
+                line_[lineLength_++] = static_cast<char>(ch);
+            }
+        }
+    }
+}
+#endif

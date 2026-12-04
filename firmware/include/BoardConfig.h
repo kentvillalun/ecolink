@@ -1,0 +1,32 @@
+#pragma once
+
+#include <stdint.h>
+
+namespace BoardConfig {
+constexpr uint8_t soilAdcBits = 12;
+constexpr uint32_t soilSampleIntervalMs = 250;
+
+constexpr uint8_t soilPin = 34;
+
+// Provisional simulation endpoints. Measure the physical sensor before calibration.
+constexpr int soilSimulationDryRaw = 3000;
+constexpr int soilSimulationWetRaw = 1200;
+
+constexpr uint8_t dhtPin = 4;
+constexpr uint32_t dhtSampleIntervalMs = 2500;
+
+constexpr uint8_t flowPin = 26;
+constexpr uint32_t flowSampleIntervalMs = 1000;
+constexpr double flowProvisionalPulsesPerLitre = 450.0;
+
+constexpr uint32_t snapshotReportIntervalMs = 10000;
+constexpr uint32_t soilFreshnessMs = 5000;
+constexpr uint32_t dhtFreshnessMs = 6000;
+constexpr uint32_t flowFreshnessMs = 3000;
+
+// Wokwi-only settings. Physical pump, relay and priming times are unverified.
+constexpr uint8_t pumpSimulationPin = 25;
+constexpr uint32_t pumpSimulationRuntimeMs = 15000;
+constexpr uint32_t pumpSimulationCooldownMs = 8000;
+constexpr uint32_t pumpSimulationPrimingMs = 4000;
+}
