@@ -59,7 +59,7 @@ export const MoistureHero = ({
 
       {/* Big moisture number */}
       <p className={`relative mt-1.5 flex items-baseline gap-1 ${numberColor}`}>
-        <span className="text-hero">{moisture}</span>
+        <span className="text-hero">{(moisture).toFixed(2)}</span>
         <span className="text-metric opacity-75">%</span>
       </p>
       <p className={`relative text-body ${styles.message}`}>{message}</p>

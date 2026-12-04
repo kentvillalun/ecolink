@@ -1,3 +1,4 @@
+import { hapticTrigger } from "ios-haptics";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -45,6 +46,7 @@ export const BottomNav = ({ activeTab }) => {
               key={tab.key}
               href={tab.href}
               aria-label={tab.label}
+              ref={hapticTrigger}
               aria-current={isActive ? "page" : undefined}
               className={`flex h-14 items-center justify-center rounded-full ${isActive ? "w-24 bg-dark-card" : "w-14"}`}
             >

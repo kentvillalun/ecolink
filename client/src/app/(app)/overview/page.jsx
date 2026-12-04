@@ -202,7 +202,7 @@ export default function OverviewPage() {
             {data === null && !isError && <Skeleton width={140} />}
           </p>
           <h1 className="text-page text-ink">
-            {data?.user.name ? `Good morning, ${fistName}` : "Good morning"}
+            {data?.user.name ? `Good day, ${fistName}` : "Good day"}
           </h1>
         </div>
       </header>
@@ -242,7 +242,7 @@ export default function OverviewPage() {
                       size="lg"
                       labelOnTop
                       label="Flow rate"
-                      value={data.state?.flowRateLpm ?? 0}
+                      value={(data.state?.flowRateLpm).toFixed(2) ?? 0}
                       unit="L/min"
                       accentUnit
                     />

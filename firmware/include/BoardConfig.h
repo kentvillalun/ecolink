@@ -9,8 +9,8 @@ constexpr uint32_t soilSampleIntervalMs = 250;
 constexpr uint8_t soilPin = 34;
 
 // Provisional simulation endpoints. Measure the physical sensor before calibration.
-constexpr int soilSimulationDryRaw = 3000;
-constexpr int soilSimulationWetRaw = 1200;
+constexpr int soilSimulationDryRaw = 3300;
+constexpr int soilSimulationWetRaw = 1000;
 
 constexpr uint8_t dhtPin = 27;
 constexpr uint32_t dhtSampleIntervalMs = 2500;
