@@ -10,17 +10,19 @@
 #include "sensors/WaterFlowSensor.h"
 #include "telemetry/SensorSnapshot.h"
 #include "telemetry/TelemetryPreview.h"
+#include "telemetry/TelemetrySchedule.h"
 
 namespace {
 constexpr uint32_t heartbeatIntervalMs = 5000;
 uint32_t lastHeartbeatMs = 0;
-uint32_t lastSnapshotMs = 0;
+TelemetrySchedule telemetrySchedule(BoardConfig::snapshotReportIntervalMs);
 constexpr SensorFreshnessLimits freshnessLimits{
     BoardConfig::soilFreshnessMs, BoardConfig::dhtFreshnessMs, BoardConfig::flowFreshnessMs
 };
 
 SoilMoistureSensor soilSensor(BoardConfig::soilPin, BoardConfig::soilSampleIntervalMs,
-                             BoardConfig::soilSimulationDryRaw, BoardConfig::soilSimulationWetRaw);
+                             BoardConfig::soilCalibration.dryRaw, BoardConfig::soilCalibration.wetRaw,
+                             {BoardConfig::soilElectricalMinRaw, BoardConfig::soilElectricalMaxRaw});
 DHT22Sensor dhtSensor(BoardConfig::dhtPin, BoardConfig::dhtSampleIntervalMs);
 WaterFlowSensor flowSensor(BoardConfig::flowPin, BoardConfig::flowSampleIntervalMs,
                            BoardConfig::flowProvisionalPulsesPerLitre);
@@ -84,8 +86,12 @@ void reportSoil(uint32_t now) {
     } else {
         Serial.print("null");
     }
+    const char* calibrationLabel = BoardConfig::soilCalibration.label;
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+    if (pumpSimulation.usesConfiguredSoilCalibration()) calibrationLabel = "configured-simulation";
+#endif
     Serial.printf(" valid=%s calibration=%s\r\n", reading.valid ? "yes" : "no",
-                  soilSensor.calibrationValid() ? "provisional-simulation" : "invalid");
+                  soilSensor.calibrationValid() ? calibrationLabel : "invalid");
 }
 
 void reportDht(uint32_t now) {
@@ -140,17 +146,20 @@ void reportFlow(uint32_t now) {
     } else {
         Serial.print("null");
     }
+    const char* calibrationLabel = "provisional";
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+    if (pumpSimulation.usesConfiguredFlowCalibration()) calibrationLabel = "configured-simulation";
+#endif
     Serial.printf(" valid=%s calibration=%s\r\n", reading.volumeValid ? "yes" : "no",
-                  flowSensor.calibrationValid() ? "provisional" : "invalid");
+                  flowSensor.calibrationValid() ? calibrationLabel : "invalid");
 }
 
-void reportSnapshot(uint32_t now, bool publish) {
-    lastSnapshotMs = now;
-    const SensorSnapshot snapshot = sensorSnapshot.capture(now, freshnessLimits);
-    if (publish) {
-        TelemetryPublisher::submit(snapshot);
-    }
-    printTelemetryPreview(Serial, snapshot);
+PumpTelemetryState currentPumpState() {
+#ifdef ECOLINK_PUMP_SIM
+    return pumpSimulation.telemetryState();
+#else
+    return PumpTelemetryState::Idle;
+#endif
 }
 }
 
@@ -193,13 +202,20 @@ void setup() {
     if (pumpReady) {
         Serial.println("Automatic irrigation simulation ready. Use arm to enable.");
     }
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+    if (pumpReady) {
+        Serial.println("Configuration simulation ready. Use config demo, config defaults, or config status.");
+    }
+#endif
 #endif
 #else
     Serial.println("Pump control disabled.");
 #endif
     Serial.println("EcoLink startup complete.");
     lastHeartbeatMs = millis();
-    reportSnapshot(lastHeartbeatMs, false);
+    const auto pump = currentPumpState();
+    telemetrySchedule.begin(lastHeartbeatMs, pump);
+    printTelemetryPreview(Serial, sensorSnapshot.capture(lastHeartbeatMs, freshnessLimits, pump));
 }
 
 void loop() {
@@ -217,13 +233,26 @@ void loop() {
 #ifdef ECOLINK_PUMP_SIM
     pumpSimulation.tick();
     pumpSimulation.pollSerial();
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+    pumpSimulation.applyPendingConfiguration(millis(), soilSensor, flowSensor, sensorSnapshot);
+#endif
 #ifdef ECOLINK_AUTO_IRRIGATION_SIM
     pumpSimulation.evaluateAutomatic();
 #endif
 #endif
     const uint32_t snapshotTime = millis();
-    if (snapshotTime - lastSnapshotMs >= BoardConfig::snapshotReportIntervalMs) {
-        reportSnapshot(snapshotTime, true);
+    const auto pump = currentPumpState();
+    const auto report = telemetrySchedule.next(snapshotTime, pump);
+    if (report != TelemetrySchedule::Report::None) {
+        const auto snapshot = sensorSnapshot.capture(snapshotTime, freshnessLimits, pump);
+        TelemetryPublisher::submit(snapshot);
+        if (report == TelemetrySchedule::Report::Periodic) {
+            printTelemetryPreview(Serial, snapshot);
+        } else {
+            Serial.println("Pump transition preview:");
+            writeTelemetryJson(Serial, snapshot);
+            Serial.println();
+        }
     }
     reportWifi(millis());
     TelemetryPublisher::report();

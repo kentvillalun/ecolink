@@ -7,10 +7,24 @@ constexpr uint8_t soilAdcBits = 12;
 constexpr uint32_t soilSampleIntervalMs = 250;
 
 constexpr uint8_t soilPin = 34;
+// Provisional ADC guard bands near the rails, independent of calibration.
+constexpr int soilElectricalMinRaw = 100;
+constexpr int soilElectricalMaxRaw = 4000;
 
-// Provisional simulation endpoints. Measure the physical sensor before calibration.
-constexpr int soilSimulationDryRaw = 3000;
-constexpr int soilSimulationWetRaw = 1200;
+struct SoilCalibration {
+    int dryRaw;
+    int wetRaw;
+    const char* label;
+};
+
+constexpr SoilCalibration soilSimulationCalibration{3000, 1200, "provisional-simulation"};
+constexpr SoilCalibration soilPhysicalCalibration{3300, 1000, "measured-physical"};
+
+#ifdef ECOLINK_PHYSICAL_BUILD
+constexpr SoilCalibration soilCalibration = soilPhysicalCalibration;
+#else
+constexpr SoilCalibration soilCalibration = soilSimulationCalibration;
+#endif
 
 constexpr uint8_t dhtPin = 27;
 constexpr uint32_t dhtSampleIntervalMs = 2500;

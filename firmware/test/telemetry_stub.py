@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -14,6 +15,27 @@ RANGES = {
     "humidityPercent": (0, 100),
     "flowRateLpm": (0, math.inf),
 }
+
+
+def success_body():
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=45)
+    return json.dumps({
+        "status": "success",
+        "config": {
+            "startThresholdPercent": 42,
+            "stopThresholdPercent": 70,
+            "runtimeLimitSeconds": 480,
+            "cooldownSeconds": 1800,
+            "pulsesPerLitre": None,
+            "soilDryRaw": None,
+            "soilWetRaw": None,
+        },
+        "command": {
+            "id": "6f1c1c1e-0a0e-4c1b-9d1d-0f6f7a2b3c4d",
+            "durationSeconds": 30,
+            "expiresAt": expires_at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        },
+    }).encode("ascii")
 
 
 def valid_readings(readings):
@@ -81,8 +103,7 @@ class Handler(BaseHTTPRequestHandler):
         elif scenario == "redirect":
             self.respond(302, headers=(("Location", "/unapproved"),))
         else:
-            self.respond(200, b'{"status":"success","config":{"startThresholdPercent":99},'
-                              b'"command":{"id":"ignored","durationSeconds":30}}')
+            self.respond(200, success_body())
 
 
 def main():

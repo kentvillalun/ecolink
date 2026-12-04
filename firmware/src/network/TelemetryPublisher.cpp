@@ -8,6 +8,8 @@
 #include <type_traits>
 #include <ctime>
 
+#include "DeviceConfigurationMailbox.h"
+#include "PumpSimulationBuild.h"
 #include "TelemetryHttp.h"
 #include "telemetry/SensorSnapshot.h"
 #include "telemetry/TelemetryPreview.h"
@@ -47,9 +49,16 @@ struct Report {
     uint32_t retryMs;
 };
 
+struct QueuedSnapshot {
+    SensorSnapshot snapshot;
+    uint32_t pumpRevision;
+};
+
 QueueHandle_t pending = nullptr;
 QueueHandle_t reports = nullptr;
-static_assert(std::is_trivially_copyable<SensorSnapshot>::value, "Queue entries are copied by value");
+PumpTelemetryState lastSubmittedPump = PumpTelemetryState::Idle; // Owned by the submitting loop.
+std::atomic<uint32_t> latestPumpRevision{0};
+static_assert(std::is_trivially_copyable<QueuedSnapshot>::value, "Queue entries are copied by value");
 
 class PayloadBuffer : public Print {
 public:
@@ -71,6 +80,7 @@ uint32_t retryDelay(const TelemetryResult& result) {
     switch (result.outcome) {
         case TelemetryOutcome::Success:
         case TelemetryOutcome::AuthenticationRejected:
+        case TelemetryOutcome::Superseded:
             return 0;
         case TelemetryOutcome::RateLimited:
             return result.retryAfterMs;
@@ -87,13 +97,15 @@ void transmit(void*) {
     bool authRejected = false;
     bool timeStarted = false;
     bool clockReported = false;
-    SensorSnapshot snapshot{};
+    QueuedSnapshot entry{};
     for (;;) {
-        if (xQueueReceive(pending, &snapshot, portMAX_DELAY) != pdTRUE) {
+        if (xQueueReceive(pending, &entry, portMAX_DELAY) != pdTRUE) {
             continue;
         }
+        const auto& snapshot = entry.snapshot;
+        const TelemetryDispatchGuard dispatch{&latestPumpRevision, entry.pumpRevision};
         const uint32_t now = millis();
-        if (authRejected || now - lastCompletedMs < retryMs ||
+        if (!dispatch.current() || authRejected || now - lastCompletedMs < retryMs ||
             now - snapshot.createdAtMs >= maxQueueAgeMs || WiFi.status() != WL_CONNECTED) {
             continue;
         }
@@ -116,7 +128,13 @@ void transmit(void*) {
             xQueueOverwrite(reports, &report);
             continue;
         }
-        const TelemetryResult result = postTelemetry(endpoint, payload.bytes, payload.length);
+        const TelemetryResult result = postTelemetry(endpoint, payload.bytes, payload.length, dispatch);
+        if (result.outcome == TelemetryOutcome::Superseded) {
+            continue;
+        }
+        if (result.hasConfiguration) {
+            DeviceApi::configurationMailbox().offer(result.configuration);
+        }
         lastCompletedMs = millis();
         retryMs = retryDelay(result);
         authRejected = result.outcome == TelemetryOutcome::AuthenticationRejected;
@@ -135,6 +153,7 @@ const char* outcomeLabel(TelemetryOutcome outcome) {
         case TelemetryOutcome::RateLimited: return "rate limited";
         case TelemetryOutcome::ServerError: return "server error";
         case TelemetryOutcome::Rejected: return "HTTP response rejected";
+        case TelemetryOutcome::Superseded: return "superseded";
     }
     return "unknown result";
 }
@@ -147,7 +166,7 @@ TelemetryPublisher::Startup TelemetryPublisher::begin() {
     if (!validTelemetryEndpoint(endpoint) || (endpoint.https && TelemetryCredentials::ntpServer[0] == '\0')) {
         return Startup::InvalidConfig;
     }
-    pending = xQueueCreate(1, sizeof(SensorSnapshot));
+    pending = xQueueCreate(1, sizeof(QueuedSnapshot));
     reports = xQueueCreate(1, sizeof(Report));
     if (pending && reports &&
         xTaskCreatePinnedToCore(transmit, "telemetry", workerStackBytes, nullptr, 1, nullptr, 0) == pdPASS) {
@@ -166,7 +185,13 @@ TelemetryPublisher::Startup TelemetryPublisher::begin() {
 
 void TelemetryPublisher::submit(const SensorSnapshot& snapshot) {
     if (pending) {
-        xQueueOverwrite(pending, &snapshot);
+        uint32_t revision = latestPumpRevision.load(std::memory_order_relaxed);
+        if (snapshot.pump != lastSubmittedPump) {
+            lastSubmittedPump = snapshot.pump;
+            latestPumpRevision.store(++revision, std::memory_order_release);
+        }
+        const QueuedSnapshot entry{snapshot, revision};
+        xQueueOverwrite(pending, &entry);
     }
 }
 

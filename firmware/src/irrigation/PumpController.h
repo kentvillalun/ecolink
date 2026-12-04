@@ -34,6 +34,7 @@ public:
     };
 
     explicit PumpController(Limits limits);
+    bool setIdleTiming(uint32_t runtimeMs, uint32_t cooldownMs);
     bool arm();
     bool clearFault(uint32_t now, const Inputs& inputs);
     StartResult start(Source source, uint32_t durationMs, uint32_t now, const Inputs& inputs);
@@ -49,6 +50,8 @@ private:
     void observeFlow(uint32_t now, uint32_t runAge, const Inputs& inputs);
 
     const Limits limits_;
+    uint32_t runtimeMs_;
+    uint32_t cooldownMs_;
     Status status_{State::Idle, Source::None, Reason::None, false};
     uint32_t stateSinceMs_ = 0;
     uint32_t manualDurationMs_ = 0;

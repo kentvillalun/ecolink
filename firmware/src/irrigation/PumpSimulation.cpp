@@ -6,6 +6,11 @@
 
 #include "BoardConfig.h"
 
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+#include "network/DeviceConfigurationMailbox.h"
+#include "telemetry/SensorSnapshot.h"
+#endif
+
 namespace {
 using State = PumpController::State;
 using Source = PumpController::Source;
@@ -73,6 +78,26 @@ uint32_t parseDurationMs(const char* text) {
     }
     return seconds * 1000;
 }
+
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+constexpr char demoConfig[] = R"({"status":"success","config":{"startThresholdPercent":40,)"
+                              R"("stopThresholdPercent":65,"runtimeLimitSeconds":12,"cooldownSeconds":10,)"
+                              R"("pulsesPerLitre":500,"soilDryRaw":3200,"soilWetRaw":1300},)"
+                              R"("command":{"id":"6f1c1c1e-0a0e-4c1b-9d1d-0f6f7a2b3c4d",)"
+                              R"("durationSeconds":5,"expiresAt":"2099-01-01T00:00:00.000Z"}})";
+constexpr char defaultConfig[] = R"({"status":"success","config":{"startThresholdPercent":30,)"
+                                 R"("stopThresholdPercent":60,"runtimeLimitSeconds":15,"cooldownSeconds":8,)"
+                                 R"("pulsesPerLitre":null,"soilDryRaw":null,"soilWetRaw":null},"command":null})";
+
+void offerFixture(const char* body, size_t length) {
+    DeviceApi::DeviceApiResponse response;
+    if (DeviceApi::parseResponse(body, length, {false, 0}, response) != DeviceApi::ParseStatus::Valid) {
+        Serial.println("Pump sim configuration fixture could not be parsed.");
+    } else if (!DeviceApi::configurationMailbox().offer(response.config)) {
+        Serial.println("Pump sim configuration mailbox busy. Retry command.");
+    }
+}
+#endif
 }
 
 PumpSimulation::PumpSimulation()
@@ -85,6 +110,10 @@ PumpSimulation::PumpSimulation()
 bool PumpSimulation::begin() {
     ready_ = output_.begin();
     return ready_;
+}
+
+PumpTelemetryState PumpSimulation::telemetryState() const {
+    return pumpTelemetryState(controller_.status());
 }
 
 void PumpSimulation::recordSoil(float percent, bool valid, uint32_t sampledAt) {
@@ -171,6 +200,60 @@ void PumpSimulation::printAutomaticStatus(uint32_t now) const {
 }
 #endif
 
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+bool PumpSimulation::usesConfiguredSoilCalibration() const {
+    return config_.active().dryRaw != config_.defaults().dryRaw || config_.active().wetRaw != config_.defaults().wetRaw;
+}
+
+bool PumpSimulation::usesConfiguredFlowCalibration() const {
+    return config_.active().pulsesPerLitre != config_.defaults().pulsesPerLitre;
+}
+
+void PumpSimulation::printConfiguration() const {
+    const auto& active = config_.active();
+    Serial.printf("Pump sim config start=%u stop=%u runtimeMs=%lu cooldownMs=%lu dry=%u wet=%u "
+                  "pulsesPerLitre=%.3f pending=%s\r\n",
+                  static_cast<unsigned>(active.startPercent), static_cast<unsigned>(active.stopPercent),
+                  static_cast<unsigned long>(active.runtimeMs), static_cast<unsigned long>(active.cooldownMs),
+                  static_cast<unsigned>(active.dryRaw), static_cast<unsigned>(active.wetRaw),
+                  active.pulsesPerLitre, config_.pending() ? "yes" : "no");
+}
+
+void PumpSimulation::applyPendingConfiguration(uint32_t now, SoilMoistureSensor& soil,
+                                               WaterFlowSensor& flow, SensorSnapshotStore& snapshots) {
+    if (!ready_) return;
+    DeviceApi::Configuration response;
+    if (DeviceApi::configurationMailbox().take(response)) {
+        const auto result = config_.stage(response);
+        if (result == IrrigationConfigManager::StageResult::Invalid) {
+            Serial.println("Pump sim configuration rejected by local limits.");
+        } else if (result == IrrigationConfigManager::StageResult::Staged) {
+            Serial.println("Pump sim configuration staged until idle.");
+        }
+    }
+
+    const auto previous = config_.active();
+    if (!config_.applyPending(controller_)) return;
+    const auto& active = config_.active();
+
+    // This whole transition runs on the loop before automatic evaluation or a snapshot.
+    automatic_.setThresholds(active.startPercent, active.stopPercent);
+    if (active.dryRaw != previous.dryRaw || active.wetRaw != previous.wetRaw) {
+        soil.reconfigureCalibration(now, active.dryRaw, active.wetRaw);
+        snapshots.invalidateSoil();
+        automatic_.invalidateSoil();
+        inputs_.soilValid = false;
+    }
+    if (active.pulsesPerLitre != previous.pulsesPerLitre) {
+        flow.reconfigureCalibration(now, active.pulsesPerLitre);
+        snapshots.invalidateFlow();
+        inputs_.flowValid = false;
+    }
+    Serial.println("Pump sim configuration applied.");
+    printConfiguration();
+}
+#endif
+
 void PumpSimulation::handleCommand(uint32_t now) {
     if (std::strcmp(line_, "arm") == 0) {
         if (!controller_.arm()) {
@@ -190,6 +273,14 @@ void PumpSimulation::handleCommand(uint32_t now) {
 #ifdef ECOLINK_AUTO_IRRIGATION_SIM
         automatic_.inhibit();
         printAutomaticStatus(now);
+#endif
+#ifdef ECOLINK_IRRIGATION_CONFIG_SIM
+    } else if (std::strcmp(line_, "config demo") == 0) {
+        offerFixture(demoConfig, sizeof(demoConfig) - 1);
+    } else if (std::strcmp(line_, "config defaults") == 0) {
+        offerFixture(defaultConfig, sizeof(defaultConfig) - 1);
+    } else if (std::strcmp(line_, "config status") == 0) {
+        printConfiguration();
 #endif
     } else if (std::strcmp(line_, "status") == 0) {
         printStatus();

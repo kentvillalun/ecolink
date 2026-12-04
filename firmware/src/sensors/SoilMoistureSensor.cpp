@@ -3,12 +3,21 @@
 #include <Arduino.h>
 
 SoilMoistureSensor::SoilMoistureSensor(
-    uint8_t pin, uint32_t sampleIntervalMs, int dryRaw, int wetRaw)
-    : pin_(pin), sampleIntervalMs_(sampleIntervalMs), dryRaw_(dryRaw), wetRaw_(wetRaw) {}
+    uint8_t pin, uint32_t sampleIntervalMs, int dryRaw, int wetRaw, ElectricalRange electricalRange)
+    : pin_(pin), sampleIntervalMs_(sampleIntervalMs), dryRaw_(dryRaw), wetRaw_(wetRaw),
+      electricalRange_(electricalRange) {}
 
 void SoilMoistureSensor::begin(uint32_t now) {
     pinMode(pin_, INPUT);
     analogSetPinAttenuation(pin_, ADC_11db);
+    lastSampleMs_ = now;
+    sampleSum_ = 0;
+    sampleCount_ = 0;
+}
+
+void SoilMoistureSensor::reconfigureCalibration(uint32_t now, int dryRaw, int wetRaw) {
+    dryRaw_ = dryRaw;
+    wetRaw_ = wetRaw;
     lastSampleMs_ = now;
     sampleSum_ = 0;
     sampleCount_ = 0;
@@ -25,7 +34,9 @@ bool SoilMoistureSensor::update(uint32_t now, Reading& reading) {
     lastSampleMs_ = now;
 
     const int raw = analogRead(pin_);
-    if (raw < 0 || raw > maxRaw) {
+    if (electricalRange_.minRaw <= 0 || electricalRange_.maxRaw >= maxRaw ||
+        raw < electricalRange_.minRaw || raw > electricalRange_.maxRaw) {
+        // Publish failure now and require a completely new averaging window.
         sampleSum_ = 0;
         sampleCount_ = 0;
         reading = {-1, 0.0f, false};

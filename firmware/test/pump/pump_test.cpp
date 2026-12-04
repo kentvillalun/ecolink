@@ -211,6 +211,38 @@ void expectSerialCrLf() {
     }
 }
 
+void expectLatchedSoilFault(PumpSimulation& pump) {
+    assert(pinOperations.back() == 1);
+    Serial.output.clear();
+    clockMs += 250;
+    pump.recordSoil(0.0f, false, clockMs);
+    assert(pinOperations.back() == 0);
+    assert(Serial.output.find("FAULT source=null armed=no reason=SENSOR_FAULT") != std::string::npos);
+
+    clockMs += 2000;
+    pump.recordFlow(true, clockMs, 1000, 75);
+    pump.recordSoil(20.0f, true, clockMs);
+    drain(pump, "arm\nmanual 6\n");
+    assert(pinOperations.back() == 0);
+    assert(Serial.output.find("arm rejected: fault latched") != std::string::npos);
+    assert(Serial.output.find("start rejected: fault latched") != std::string::npos);
+
+    drain(pump, "clear\nmanual 6\n");
+    assert(pinOperations.back() == 0);
+    assert(Serial.output.find("IDLE source=null armed=no") != std::string::npos);
+    assert(Serial.output.find("start rejected: disarmed") != std::string::npos);
+}
+
+void testManualSoilFault() {
+    PumpSimulation pump;
+    clockMs = 10000;
+    assert(pump.begin());
+    pump.recordSoil(50.0f, true, clockMs);
+    pump.recordFlow(true, clockMs, 1000, 75);
+    drain(pump, "arm\nmanual 6\n");
+    expectLatchedSoilFault(pump);
+}
+
 #ifndef ECOLINK_AUTO_IRRIGATION_SIM
 void testSerialAndOutput() {
     PumpSimulation pump;
@@ -282,6 +314,30 @@ void startAutomatic(PumpSimulation& pump, uint32_t start, uint64_t pulses = 75) 
     evaluate(pump, start, 29.0f, pulses);
     expectOutput(true);
     expectReport("RUNNING source=AUTO");
+}
+
+void testAutomaticSoilFault() {
+    PumpSimulation pump;
+    clockMs = 1000;
+    assert(pump.begin());
+    drain(pump, "arm\n");
+    evaluate(pump, 2000, 29.0f);
+    evaluate(pump, 4000, 29.0f);
+    expectOutput(false);
+
+    clockMs = 4250;
+    pump.recordSoil(0.0f, false, clockMs);
+    pump.evaluateAutomatic();
+    drain(pump, "auto\n");
+    expectReport("qualifying dry readings=0/3");
+    evaluate(pump, 6250, 29.0f);
+    evaluate(pump, 8250, 29.0f);
+    expectOutput(false);
+    evaluate(pump, 10250, 29.0f);
+    expectReport("RUNNING source=AUTO");
+    expectLatchedSoilFault(pump);
+    pump.evaluateAutomatic();
+    expectOutput(false);
 }
 
 void testAutomaticOwnershipAndRestart() {
@@ -489,5 +545,10 @@ int main() {
 #else
     testSerialAndOutput();
 #endif
+    testManualSoilFault();
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+    testAutomaticSoilFault();
+#endif
     std::puts("PASS: pump transitions, interlocks, timing rollover, flow window accounting, GPIO and serial simulation.");
+    std::puts("PASS: soil fault shuts off pump and requires explicit recovery and rearm.");
 }

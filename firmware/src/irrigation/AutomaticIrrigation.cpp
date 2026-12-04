@@ -23,6 +23,18 @@ void AutomaticIrrigation::resetQualification() {
     dryReadings_ = 0;
 }
 
+void AutomaticIrrigation::setThresholds(uint8_t startPercent, uint8_t stopPercent) {
+    startPercent_ = startPercent;
+    stopPercent_ = stopPercent;
+    resetQualification();
+}
+
+void AutomaticIrrigation::invalidateSoil() {
+    hasSample_ = false;
+    valid_ = false;
+    resetQualification();
+}
+
 bool AutomaticIrrigation::recordSoil(float percent, bool valid, uint32_t sampledAt, uint32_t now,
                                      bool eligible) {
     // Reject duplicates, older reports, and timestamps ahead of the current clock.
@@ -40,7 +52,7 @@ bool AutomaticIrrigation::recordSoil(float percent, bool valid, uint32_t sampled
     percent_ = percent;
     valid_ = valid && std::isfinite(percent) && percent >= 0.0f && percent <= 100.0f;
 
-    if (inhibited_ || !eligible || !fresh(now) || percent_ >= BoardConfig::autoIrrigationStartPercent) {
+    if (inhibited_ || !eligible || !fresh(now) || percent_ >= startPercent_) {
         resetQualification();
     } else {
         drySampleTimes_[nextDryReading_] = sampledAt;
@@ -64,7 +76,7 @@ bool AutomaticIrrigation::takeStartRequest(uint32_t now) {
 }
 
 bool AutomaticIrrigation::targetReached(uint32_t now) const {
-    return fresh(now) && percent_ >= BoardConfig::autoIrrigationStopPercent;
+    return fresh(now) && percent_ >= stopPercent_;
 }
 
 bool AutomaticIrrigation::soilValid() const {
