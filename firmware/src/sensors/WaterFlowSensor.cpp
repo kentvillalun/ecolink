@@ -29,7 +29,11 @@ bool WaterFlowSensor::begin() {
     config.unit = flowCounter;
     config.channel = PCNT_CHANNEL_0;
 
+    // The hardware glitch filter drops pulses shorter than 1023 APB cycles (~13 us),
+    // such as pump motor noise. Real flow pulses last milliseconds.
     counterReady_ = pcnt_unit_config(&config) == ESP_OK &&
+                    pcnt_set_filter_value(flowCounter, 1023) == ESP_OK &&
+                    pcnt_filter_enable(flowCounter) == ESP_OK &&
                     pcnt_counter_pause(flowCounter) == ESP_OK &&
                     pcnt_counter_clear(flowCounter) == ESP_OK &&
                     pcnt_counter_resume(flowCounter) == ESP_OK;

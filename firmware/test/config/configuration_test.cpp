@@ -342,6 +342,8 @@ int gpio_set_direction(gpio_num_t pin, int mode) { CHECK(pin == GPIO_NUM_25 && m
 int pcnt_unit_config(const pcnt_config_t* config) { CHECK(config->pulse_gpio_num == 26); return ESP_OK; }
 int pcnt_counter_pause(pcnt_unit_t) { return ESP_OK; }
 int pcnt_counter_resume(pcnt_unit_t) { return ESP_OK; }
+int pcnt_set_filter_value(pcnt_unit_t, uint16_t) { return ESP_OK; }
+int pcnt_filter_enable(pcnt_unit_t) { return ESP_OK; }
 int pcnt_counter_clear(pcnt_unit_t) { counter = 0; return ESP_OK; }
 int pcnt_get_counter_value(pcnt_unit_t, int16_t* value) { *value = counter; return counterReads ? ESP_OK : -1; }
 void pinMode(uint8_t pin, int mode) { CHECK(pin == 34 && mode == INPUT); }

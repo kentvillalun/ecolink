@@ -17,5 +17,7 @@ struct pcnt_config_t {
 int pcnt_unit_config(const pcnt_config_t*);
 int pcnt_counter_pause(pcnt_unit_t);
 int pcnt_counter_resume(pcnt_unit_t);
+int pcnt_set_filter_value(pcnt_unit_t, uint16_t);
+int pcnt_filter_enable(pcnt_unit_t);
 int pcnt_counter_clear(pcnt_unit_t);
 int pcnt_get_counter_value(pcnt_unit_t, int16_t*);
