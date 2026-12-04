@@ -7,10 +7,24 @@ constexpr uint8_t soilAdcBits = 12;
 constexpr uint32_t soilSampleIntervalMs = 250;
 
 constexpr uint8_t soilPin = 34;
+// Provisional ADC guard bands near the rails, independent of calibration.
+constexpr int soilElectricalMinRaw = 100;
+constexpr int soilElectricalMaxRaw = 4000;
 
-// Provisional simulation endpoints. Measure the physical sensor before calibration.
-constexpr int soilSimulationDryRaw = 3300;
-constexpr int soilSimulationWetRaw = 1000;
+struct SoilCalibration {
+    int dryRaw;
+    int wetRaw;
+    const char* label;
+};
+
+constexpr SoilCalibration soilSimulationCalibration{3000, 1200, "provisional-simulation"};
+constexpr SoilCalibration soilPhysicalCalibration{3300, 1000, "measured-physical"};
+
+#ifdef ECOLINK_PHYSICAL_BUILD
+constexpr SoilCalibration soilCalibration = soilPhysicalCalibration;
+#else
+constexpr SoilCalibration soilCalibration = soilSimulationCalibration;
+#endif
 
 constexpr uint8_t dhtPin = 27;
 constexpr uint32_t dhtSampleIntervalMs = 2500;
@@ -24,8 +38,9 @@ constexpr uint32_t soilFreshnessMs = 5000;
 constexpr uint32_t dhtFreshnessMs = 6000;
 constexpr uint32_t flowFreshnessMs = 3000;
 
-// Wokwi-only settings. Physical pump, relay and priming times are unverified.
-constexpr uint8_t pumpSimulationPin = 25;
+constexpr uint8_t pumpControlPin = 25;
+// Wokwi-only settings. Physical pump and priming times are unverified.
+constexpr uint8_t pumpSimulationPin = pumpControlPin;
 constexpr uint32_t pumpSimulationRuntimeMs = 15000;
 constexpr uint32_t pumpSimulationCooldownMs = 8000;
 constexpr uint32_t pumpSimulationPrimingMs = 4000;

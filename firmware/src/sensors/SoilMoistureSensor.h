@@ -10,9 +10,16 @@ public:
         bool valid;
     };
 
-    SoilMoistureSensor(uint8_t pin, uint32_t sampleIntervalMs, int dryRaw, int wetRaw);
+    struct ElectricalRange {
+        int minRaw;
+        int maxRaw;
+    };
+
+    SoilMoistureSensor(uint8_t pin, uint32_t sampleIntervalMs, int dryRaw, int wetRaw,
+                       ElectricalRange electricalRange);
 
     void begin(uint32_t now);
+    void reconfigureCalibration(uint32_t now, int dryRaw, int wetRaw);
     bool update(uint32_t now, Reading& reading);
     bool calibrationValid() const;
 
@@ -22,8 +29,9 @@ private:
 
     const uint8_t pin_;
     const uint32_t sampleIntervalMs_;
-    const int dryRaw_;
-    const int wetRaw_;
+    int dryRaw_;
+    int wetRaw_;
+    const ElectricalRange electricalRange_;
 
     uint32_t lastSampleMs_ = 0;
     uint32_t sampleSum_ = 0;

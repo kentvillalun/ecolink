@@ -1,11 +1,12 @@
 #include "TelemetryHttp.h"
+#include "DeviceApiResponse.h"
 
 #include <Arduino.h>
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
-#include <cJSON.h>
 #include <http_parser.h>
 #include <mbedtls/x509_crt.h>
+#include <sys/time.h>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -15,11 +16,12 @@ constexpr int32_t connectTimeoutMs = 5000;
 constexpr unsigned long handshakeTimeoutSeconds = 8;
 constexpr uint32_t responseTimeoutMs = 8000;
 constexpr size_t maxResponseBytes = 6144;
+constexpr time_t earliestValidUtc = 1704067200;
 constexpr uint32_t minimumRateLimitSeconds = 10;
 constexpr uint32_t maximumRateLimitSeconds = 300;
 
 struct Response {
-    char body[1537]{};
+    char body[DeviceApi::maxResponseBodyBytes]{};
     char header[12]{};
     size_t bodyLength = 0;
     size_t headerLength = 0;
@@ -77,7 +79,7 @@ int onHeadersComplete(http_parser* parser) {
 
 int onBody(http_parser* parser, const char* data, size_t length) {
     auto& response = *static_cast<Response*>(parser->data);
-    if (length > sizeof(response.body) - 1 - response.bodyLength) {
+    if (length > sizeof(response.body) - response.bodyLength) {
         return 1;
     }
     std::memcpy(response.body + response.bodyLength, data, length);
@@ -91,52 +93,24 @@ int onComplete(http_parser* parser) {
     return 0;
 }
 
-bool validSuccessBody(const Response& response) {
-    // Bound the depth before handing untrusted input to cJSON's recursive parser.
-    unsigned depth = 0;
-    bool inString = false;
-    bool escaped = false;
-    for (size_t i = 0; i < response.bodyLength; ++i) {
-        const char ch = response.body[i];
-        if (ch == '\0') {
-            return false;
-        }
-        if (inString) {
-            if (escaped) {
-                escaped = false;
-            } else if (ch == '\\') {
-                escaped = true;
-            } else if (ch == '"') {
-                inString = false;
-            }
-        } else if (ch == '"') {
-            inString = true;
-        } else if (ch == '{' || ch == '[') {
-            if (++depth > 8) {
-                return false;
-            }
-        } else if (ch == '}' || ch == ']') {
-            if (depth == 0) {
-                return false;
-            }
-            --depth;
-        }
+DeviceApi::Clock responseClock(bool https) {
+    timeval now{};
+    if (!https || gettimeofday(&now, nullptr) != 0 || now.tv_sec < earliestValidUtc) {
+        return {false, 0};
     }
-    cJSON* root = cJSON_ParseWithLengthOpts(response.body, response.bodyLength + 1, nullptr, true);
-    const cJSON* status = cJSON_GetObjectItemCaseSensitive(root, "status");
-    const cJSON* config = cJSON_GetObjectItemCaseSensitive(root, "config");
-    const cJSON* command = cJSON_GetObjectItemCaseSensitive(root, "command");
-    const bool valid = cJSON_IsObject(root) && cJSON_IsString(status) &&
-                       std::strcmp(status->valuestring, "success") == 0 && cJSON_IsObject(config) &&
-                       (cJSON_IsNull(command) || cJSON_IsObject(command));
-    cJSON_Delete(root);
-    return valid;
+    return {true, static_cast<uint64_t>(now.tv_sec) * 1000 + static_cast<uint64_t>(now.tv_usec / 1000)};
 }
 
-TelemetryResult classify(unsigned status, const Response& response) {
+TelemetryResult classify(unsigned status, const Response& response, bool https) {
     if (status == 200) {
-        return {validSuccessBody(response) ? TelemetryOutcome::Success : TelemetryOutcome::Malformed,
-                status, 0};
+        DeviceApi::DeviceApiResponse parsed;
+        const auto result = DeviceApi::parseResponse(response.body, response.bodyLength,
+                                                     responseClock(https), parsed);
+        if (result == DeviceApi::ParseStatus::Valid) {
+            // The transport returns configuration only. Commands end at the parser.
+            return {TelemetryOutcome::Success, status, 0, &parsed.config};
+        }
+        return {TelemetryOutcome::Malformed, status, 0};
     }
     if (status == 401 || status == 403) {
         return {TelemetryOutcome::AuthenticationRejected, status, 0};
@@ -172,7 +146,7 @@ bool validCertificateDates(const mbedtls_x509_crt* certificate, uint64_t now) {
 bool validTlsDates(WiFiClientSecure& client, const char* caPem) {
     const time_t epoch = time(nullptr);
     struct tm utc{};
-    if (epoch < 1704067200 || !gmtime_r(&epoch, &utc)) {
+    if (epoch < earliestValidUtc || !gmtime_r(&epoch, &utc)) {
         return false;
     }
     const uint64_t now = dateCode({utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
@@ -190,7 +164,7 @@ bool validTlsDates(WiFiClientSecure& client, const char* caPem) {
 }
 
 TelemetryResult exchange(Client& client, const TelemetryEndpoint& endpoint,
-                         const char* body, size_t length) {
+                         const char* body, size_t length, TelemetryDispatchGuard dispatch) {
     char headers[768];
     const int headerLength = std::snprintf(
         headers, sizeof(headers),
@@ -198,8 +172,14 @@ TelemetryResult exchange(Client& client, const TelemetryEndpoint& endpoint,
         "Accept: application/json\r\nConnection: close\r\nx-device-key: %s\r\nContent-Length: %u\r\n\r\n",
         endpoint.host, static_cast<unsigned>(endpoint.port), endpoint.deviceKey,
         static_cast<unsigned>(length));
-    if (headerLength <= 0 || static_cast<size_t>(headerLength) >= sizeof(headers) ||
-        client.write(reinterpret_cast<const uint8_t*>(headers), headerLength) != static_cast<size_t>(headerLength) ||
+    if (headerLength <= 0 || static_cast<size_t>(headerLength) >= sizeof(headers)) {
+        return {TelemetryOutcome::NetworkError, 0, 0};
+    }
+    // This check is the dispatch point. Once a write starts, the server may see it.
+    if (!dispatch.current()) {
+        return {TelemetryOutcome::Superseded, 0, 0};
+    }
+    if (client.write(reinterpret_cast<const uint8_t*>(headers), headerLength) != static_cast<size_t>(headerLength) ||
         client.write(reinterpret_cast<const uint8_t*>(body), length) != length) {
         return {TelemetryOutcome::NetworkError, 0, 0};
     }
@@ -243,7 +223,7 @@ TelemetryResult exchange(Client& client, const TelemetryEndpoint& endpoint,
         }
     }
     if (response.complete) {
-        return classify(parser.status_code, response);
+        return classify(parser.status_code, response, endpoint.https);
     }
     const bool malformed = received != 0 && HTTP_PARSER_ERRNO(&parser) != HPE_OK;
     return {malformed ? TelemetryOutcome::Malformed : TelemetryOutcome::NetworkError,
@@ -252,6 +232,11 @@ TelemetryResult exchange(Client& client, const TelemetryEndpoint& endpoint,
 }
 
 bool validTelemetryEndpoint(const TelemetryEndpoint& endpoint) {
+#if defined(ECOLINK_PHYSICAL_BUILD) || defined(ECOLINK_PHYSICAL_WIFI)
+    if (!endpoint.https || endpoint.allowPlainHttpForTest) {
+        return false;
+    }
+#endif
     const size_t hostLength = std::strlen(endpoint.host);
     const size_t keyLength = std::strlen(endpoint.deviceKey);
     if (hostLength == 0 || hostLength > 253 || keyLength == 0 || keyLength > 256 || endpoint.port == 0 ||
@@ -272,7 +257,11 @@ bool validTelemetryEndpoint(const TelemetryEndpoint& endpoint) {
     return true;
 }
 
-TelemetryResult postTelemetry(const TelemetryEndpoint& endpoint, const char* body, size_t length) {
+TelemetryResult postTelemetry(const TelemetryEndpoint& endpoint, const char* body, size_t length,
+                              TelemetryDispatchGuard dispatch) {
+    if (!dispatch.current()) {
+        return {TelemetryOutcome::Superseded, 0, 0};
+    }
     if (!validTelemetryEndpoint(endpoint)) {
         return {TelemetryOutcome::Rejected, 0, 0};
     }
@@ -282,13 +271,13 @@ TelemetryResult postTelemetry(const TelemetryEndpoint& endpoint, const char* bod
         client.setHandshakeTimeout(handshakeTimeoutSeconds);
         if (!client.connect(endpoint.host, endpoint.port, connectTimeoutMs) ||
             !validTlsDates(client, endpoint.trustedCaPem)) {
-            return {TelemetryOutcome::TlsError, 0, 0};
+            return {dispatch.current() ? TelemetryOutcome::TlsError : TelemetryOutcome::Superseded, 0, 0};
         }
-        return exchange(client, endpoint, body, length);
+        return exchange(client, endpoint, body, length, dispatch);
     }
     WiFiClient client;
     if (!client.connect(endpoint.host, endpoint.port, connectTimeoutMs)) {
-        return {TelemetryOutcome::NetworkError, 0, 0};
+        return {dispatch.current() ? TelemetryOutcome::NetworkError : TelemetryOutcome::Superseded, 0, 0};
     }
-    return exchange(client, endpoint, body, length);
+    return exchange(client, endpoint, body, length, dispatch);
 }

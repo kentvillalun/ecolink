@@ -55,6 +55,19 @@ void printJsonField(Print& output, const char* name, const SnapshotMeasurement<T
     printValue(output, measurement);
     output.print(',');
 }
+
+void printPumpFields(Print& output, PumpTelemetryState pump) {
+    const char* state = "FAULT";
+    const char* sourceJson = "null";
+    switch (pump) {
+        case PumpTelemetryState::Idle: state = "IDLE"; break;
+        case PumpTelemetryState::RunningAuto: state = "RUNNING"; sourceJson = "\"AUTO\""; break;
+        case PumpTelemetryState::RunningManual: state = "RUNNING"; sourceJson = "\"MANUAL\""; break;
+        case PumpTelemetryState::Cooldown: state = "COOLDOWN"; break;
+        case PumpTelemetryState::Fault: break;
+    }
+    output.printf("\"pumpState\":\"%s\",\"pumpSource\":%s", state, sourceJson);
+}
 }
 
 void printTelemetryPreview(Print& output, const SensorSnapshot& snapshot) {
@@ -82,5 +95,6 @@ void writeTelemetryJson(Print& output, const SensorSnapshot& snapshot) {
     printJsonField(output, "temperatureC", snapshot.temperatureC);
     printJsonField(output, "humidityPercent", snapshot.humidityPercent);
     printJsonField(output, "flowRateLpm", snapshot.flowRateLpm);
-    output.print("\"pumpState\":\"IDLE\",\"pumpSource\":null}");
+    printPumpFields(output, snapshot.pump);
+    output.print('}');
 }

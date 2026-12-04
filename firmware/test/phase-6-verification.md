@@ -109,7 +109,9 @@ were unchanged during Phase 6E.
    `RUNTIME_LIMIT` at about 15 seconds. Between faults restore healthy inputs,
    send `clear`, verify the LED stays dark, and send `arm` for the next case.
 8. Throughout, check the five-second heartbeat, sensor output, and ten-second
-   telemetry preview with `pumpState` equal to `IDLE` and `pumpSource` null.
+   telemetry preview. On current firmware, the Phase 7D JSON follows the
+   simulated controller, with null source in every inactive state. The
+   original Phase 6 test used `IDLE` and null for its entire preview.
    Invalid, stale, duplicate, and non-finite soil input cases use host mocks.
 9. Stop Wokwi and restore both paths to `.pio/build/esp32dev/`. Restart Wokwi
    to check the default startup. Verify `Pump control disabled.`,

@@ -15,11 +15,22 @@ void SensorSnapshotStore::record(const WaterFlowSensor::Reading& reading) {
     latest_.totalLitres = {reading.totalLitres, reading.sampledAtMs, reading.volumeValid};
 }
 
-SensorSnapshot SensorSnapshotStore::capture(uint32_t now, const SensorFreshnessLimits& limits) const {
+void SensorSnapshotStore::invalidateSoil() {
+    latest_.soilRaw = {};
+    latest_.soilMoisturePercent = {};
+}
+
+void SensorSnapshotStore::invalidateFlow() {
+    latest_.flowRateLpm = {};
+    latest_.totalLitres = {};
+}
+
+SensorSnapshot SensorSnapshotStore::capture(uint32_t now, const SensorFreshnessLimits& limits,
+                                            PumpTelemetryState pump) const {
     return {now, latest_.soilRaw.withFreshness(now, limits.soilMs),
             latest_.soilMoisturePercent.withFreshness(now, limits.soilMs),
             latest_.temperatureC.withFreshness(now, limits.dhtMs),
             latest_.humidityPercent.withFreshness(now, limits.dhtMs),
             latest_.flowRateLpm.withFreshness(now, limits.flowMs),
-            latest_.totalLitres.withFreshness(now, limits.flowMs)};
+            latest_.totalLitres.withFreshness(now, limits.flowMs), pump};
 }

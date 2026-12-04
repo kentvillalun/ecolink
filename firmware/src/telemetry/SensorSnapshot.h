@@ -5,6 +5,7 @@
 #include "sensors/DHT22Sensor.h"
 #include "sensors/SoilMoistureSensor.h"
 #include "sensors/WaterFlowSensor.h"
+#include "PumpTelemetry.h"
 
 enum class MeasurementStatus { Unavailable, Invalid, Stale, Valid };
 
@@ -42,6 +43,7 @@ struct SensorSnapshot {
     SnapshotMeasurement<float> humidityPercent;
     SnapshotMeasurement<double> flowRateLpm;
     SnapshotMeasurement<double> totalLitres;
+    PumpTelemetryState pump;
 };
 
 class SensorSnapshotStore {
@@ -49,7 +51,10 @@ public:
     void record(const SoilMoistureSensor::Reading& reading, uint32_t sampledAtMs);
     void record(const DHT22Sensor::Reading& reading);
     void record(const WaterFlowSensor::Reading& reading);
-    SensorSnapshot capture(uint32_t now, const SensorFreshnessLimits& limits) const;
+    void invalidateSoil();
+    void invalidateFlow();
+    SensorSnapshot capture(uint32_t now, const SensorFreshnessLimits& limits,
+                           PumpTelemetryState pump = PumpTelemetryState::Idle) const;
 
 private:
     SensorSnapshot latest_{};

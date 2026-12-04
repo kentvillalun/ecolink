@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+// Non-actuating profiles configure the relay control pin as floating input.
+bool initializeInactivePumpPin();
+
 class PumpOutput {
 public:
     enum class Polarity { ActiveHigh, ActiveLow };

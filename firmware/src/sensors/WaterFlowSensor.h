@@ -21,15 +21,17 @@ public:
     WaterFlowSensor(uint8_t pin, uint32_t sampleIntervalMs, double pulsesPerLitre);
 
     bool begin();
+    void reconfigureCalibration(uint32_t now, double pulsesPerLitre);
     bool update(uint32_t now, Reading& reading);
     bool calibrationValid() const;
 
 private:
+    bool readCounter(int16_t& count) const;
     void pollCounter(uint32_t now);
 
     const uint8_t pin_;
     const uint32_t sampleIntervalMs_;
-    const double pulsesPerLitre_;
+    double pulsesPerLitre_;
     uint32_t lastReportMs_ = 0;
     uint32_t lastPollMs_ = 0;
     int16_t lastCount_ = 0;

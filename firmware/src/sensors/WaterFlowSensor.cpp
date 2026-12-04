@@ -48,11 +48,23 @@ bool WaterFlowSensor::Reading::isFresh(uint32_t now, uint32_t maxAgeMs) const {
     return flowValid && now - sampledAtMs < maxAgeMs;
 }
 
+bool WaterFlowSensor::readCounter(int16_t& count) const {
+    return counterReady_ && pcnt_get_counter_value(flowCounter, &count) == ESP_OK &&
+           count >= 0 && count < counterLimit;
+}
+
+void WaterFlowSensor::reconfigureCalibration(uint32_t now, double pulsesPerLitre) {
+    pulsesPerLitre_ = pulsesPerLitre;
+    // Start a new volume total and window at the current hardware count.
+    lastCount_ = 0;
+    baselineValid_ = windowComplete_ = totalComplete_ = readCounter(lastCount_);
+    windowPulses_ = totalPulses_ = 0;
+    lastPollMs_ = lastReportMs_ = now;
+}
+
 void WaterFlowSensor::pollCounter(uint32_t now) {
     int16_t count = 0;
-    const bool snapshotValid = counterReady_ &&
-                               pcnt_get_counter_value(flowCounter, &count) == ESP_OK &&
-                               count >= 0 && count < counterLimit;
+    const bool snapshotValid = readCounter(count);
     if (snapshotValid && baselineValid_ && now - lastPollMs_ < maxCounterPollGapMs) {
         // Read the hardware register without pausing or clearing it. At the high
         // limit PCNT resets to zero, so account for one possible wrap per poll.

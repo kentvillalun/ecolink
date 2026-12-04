@@ -2,7 +2,7 @@
 
 namespace TelemetryCredentials {
 constexpr bool enabled = false;
-constexpr char host[] = "test.example.invalid";
+constexpr char host[] = ""; // Authorized backend DNS hostname, without a scheme or path.
 constexpr unsigned short port = 443;
 constexpr bool https = true;
 constexpr bool allowPlainHttpForTest = false;

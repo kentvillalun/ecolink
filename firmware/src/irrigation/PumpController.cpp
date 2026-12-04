@@ -4,7 +4,20 @@ namespace {
 constexpr uint8_t noFlowWindowLimit = 2; // Provisional simulation setting.
 }
 
-PumpController::PumpController(Limits limits) : limits_(limits) {}
+PumpController::PumpController(Limits limits)
+    : limits_(limits), runtimeMs_(limits.runtimeMs), cooldownMs_(limits.cooldownMs) {}
+
+bool PumpController::setIdleTiming(uint32_t runtimeMs, uint32_t cooldownMs) {
+    constexpr uint32_t maxTimingMs = UINT32_MAX / 2;
+    if (status_.state != State::Idle || runtimeMs <= limits_.primingMs ||
+        runtimeMs > limits_.runtimeMs || runtimeMs > maxTimingMs ||
+        cooldownMs < limits_.cooldownMs || cooldownMs > maxTimingMs) {
+        return false;
+    }
+    runtimeMs_ = runtimeMs;
+    cooldownMs_ = cooldownMs;
+    return true;
+}
 
 bool PumpController::healthy(uint32_t now, const Inputs& inputs) const {
     return inputs.soilValid && now - inputs.soilAt < limits_.soilFreshMs &&
@@ -27,8 +40,8 @@ bool PumpController::clearFault(uint32_t now, const Inputs& inputs) {
     return true;
 }
 
-PumpController::StartResult PumpController::start(Source source, uint32_t durationMs,
-                                                   uint32_t now, const Inputs& inputs) {
+PumpController::StartResult PumpController::checkStart(Source source, uint32_t durationMs,
+                                                        uint32_t now, const Inputs& inputs) const {
     if (status_.state == State::Fault) {
         return StartResult::FaultLatched;
     }
@@ -41,14 +54,24 @@ PumpController::StartResult PumpController::start(Source source, uint32_t durati
     if (!healthy(now, inputs)) {
         return StartResult::SensorUnavailable;
     }
-    if (limits_.primingMs == 0 || limits_.runtimeMs < limits_.primingMs || source == Source::None ||
+    if (limits_.primingMs == 0 || runtimeMs_ < limits_.primingMs || source == Source::None ||
         (source == Source::Manual && durationMs == 0)) {
         return StartResult::Invalid;
     }
     if (status_.state == State::Cooldown && source != Source::Manual) {
         return StartResult::CoolingDown;
     }
+    return StartResult::Started;
+}
 
+uint32_t PumpController::manualRuntimeLimitMs() const {
+    return runtimeMs_ < limits_.runtimeMs ? runtimeMs_ : limits_.runtimeMs;
+}
+
+PumpController::StartResult PumpController::start(Source source, uint32_t durationMs,
+                                                   uint32_t now, const Inputs& inputs) {
+    const StartResult check = checkStart(source, durationMs, now, inputs);
+    if (check != StartResult::Started) return check;
     status_ = {State::Running, source, Reason::None, true};
     stateSinceMs_ = now;
     manualDurationMs_ = durationMs;
@@ -109,7 +132,7 @@ void PumpController::observeFlow(uint32_t now, uint32_t runAge, const Inputs& in
 
 void PumpController::update(uint32_t now, const Inputs& inputs) {
     const uint32_t elapsed = now - stateSinceMs_;
-    if (status_.state == State::Cooldown && elapsed >= limits_.cooldownMs) {
+    if (status_.state == State::Cooldown && elapsed >= cooldownMs_) {
         finish(State::Idle, Reason::None, now);
         return;
     }
@@ -123,9 +146,8 @@ void PumpController::update(uint32_t now, const Inputs& inputs) {
 
     const bool manual = status_.source == Source::Manual;
     const bool manualDue = manual && elapsed >= manualDurationMs_;
-    const bool manualAtLimit = manual && manualDurationMs_ == limits_.runtimeMs &&
-                               elapsed == limits_.runtimeMs;
-    if (elapsed >= limits_.runtimeMs && !manualAtLimit) {
+    const bool manualAtLimit = manual && manualDurationMs_ == runtimeMs_ && elapsed == runtimeMs_;
+    if (elapsed >= runtimeMs_ && !manualAtLimit) {
         finish(State::Fault, Reason::RuntimeLimit, now);
         return;
     }
