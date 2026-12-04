@@ -68,7 +68,7 @@ void reportSoil(uint32_t now) {
     }
     sensorSnapshot.record(reading, now);
 #ifdef ECOLINK_PUMP_SIM
-    pumpSimulation.recordSoil(reading.valid, now);
+    pumpSimulation.recordSoil(reading.percent, reading.valid, now);
 #endif
 
     Serial.print("Soil moisture raw=");
@@ -160,7 +160,7 @@ void setup() {
 #endif
     Serial.begin(115200);
     Serial.println("EcoLink firmware initializing.");
-    Serial.println("Development phase: 5A.");
+    Serial.println("Development phase: 6B.");
     Serial.println("ESP32 initialization successful.");
     analogReadResolution(BoardConfig::soilAdcBits);
     soilSensor.begin(millis());
@@ -189,6 +189,11 @@ void setup() {
     }
 #ifdef ECOLINK_PUMP_SIM
     Serial.println(pumpReady ? "Pump simulation ready on GPIO 25. Disarmed." : "Pump simulation output unavailable.");
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+    if (pumpReady) {
+        Serial.println("Automatic irrigation simulation ready. Use arm to enable.");
+    }
+#endif
 #else
     Serial.println("Pump control disabled.");
 #endif
@@ -212,6 +217,9 @@ void loop() {
 #ifdef ECOLINK_PUMP_SIM
     pumpSimulation.tick();
     pumpSimulation.pollSerial();
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+    pumpSimulation.evaluateAutomatic();
+#endif
 #endif
     const uint32_t snapshotTime = millis();
     if (snapshotTime - lastSnapshotMs >= BoardConfig::snapshotReportIntervalMs) {

@@ -29,4 +29,7 @@ constexpr uint8_t pumpSimulationPin = 25;
 constexpr uint32_t pumpSimulationRuntimeMs = 15000;
 constexpr uint32_t pumpSimulationCooldownMs = 8000;
 constexpr uint32_t pumpSimulationPrimingMs = 4000;
+constexpr float autoIrrigationStartPercent = 30.0f;
+constexpr float autoIrrigationStopPercent = 60.0f;
+constexpr uint8_t autoIrrigationDryReadings = 3;
 }

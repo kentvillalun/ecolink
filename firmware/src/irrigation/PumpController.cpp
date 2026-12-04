@@ -69,6 +69,20 @@ void PumpController::stop(uint32_t now) {
     }
 }
 
+void PumpController::stopAtTarget(uint32_t now, const Inputs& inputs) {
+    if (status_.state != State::Running || status_.source != Source::Auto) {
+        return;
+    }
+    update(now, inputs);
+    if (status_.state == State::Running) {
+        if (primed_) {
+            finish(State::Cooldown, Reason::TargetReached, now);
+        } else {
+            finish(State::Fault, Reason::NoFlow, now);
+        }
+    }
+}
+
 void PumpController::failOutput(uint32_t now) {
     finish(State::Fault, Reason::OutputFault, now);
 }

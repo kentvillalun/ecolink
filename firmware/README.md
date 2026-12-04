@@ -1,6 +1,6 @@
 # EcoLink firmware
 
-Phase 5A reads a capacitive analog soil moisture sensor on ADC1 GPIO 34,
+The firmware reads a capacitive analog soil moisture sensor on ADC1 GPIO 34,
 a DHT22 on GPIO 27, and YF-S201 water-flow pulses on GPIO 26. It reports
 readings locally and emits a five-second heartbeat. The optional HTTP
 publisher sends `soilRaw`, `soilMoisturePercent`, `temperatureC`, `humidityPercent`,
@@ -47,7 +47,8 @@ channel 6. To configure a physical ESP32 build, copy
 `include/WifiCredentials.example.h` to `include/WifiCredentials.local.h`
 and edit the placeholders **in the local file**. Git ignores the local file.
 Build with `pio run -e esp32dev-physical`. Use a 2.4 GHz access point for
-the classic ESP32. The default build and Wokwi continue to use `esp32dev`.
+the classic ESP32. The default build and the checked-in Wokwi configuration
+use `esp32dev`, with pump actuation and HTTP telemetry transmission disabled.
 The physical firmware image contains the configured Wi-Fi credentials, so
 keep the image private. The manager disables SDK persistence before station
 initialization and omits credentials from serial output.
@@ -95,8 +96,8 @@ DHT22 transaction and serial printing can add small delays to reports.
 ## Phase 4B API transmission
 
 **Verification status:** The PlatformIO build, host regressions, and isolated
-loopback stub checks have passed. Manual end-to-end verification from Wokwi
-to the loopback stub is still in progress.
+loopback stub checks passed. Live HTTPS and end-to-end integration with an
+isolated EcoLink backend and test database remain pending.
 
 The default build keeps transmission disabled. For an authorized test, copy
 `include/TelemetryCredentials.example.h` to the Git-ignored
@@ -205,15 +206,11 @@ From `firmware/` in PowerShell, build the opt-in Wokwi image:
 
 ```powershell
 $pio = "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe"
-$env:PLATFORMIO_BUILD_FLAGS = '-D ECOLINK_PUMP_SIM'
-try {
-    & $pio run -e esp32dev
-    if ($LASTEXITCODE) { throw 'Pump simulation build failed.' }
-} finally {
-    Remove-Item Env:PLATFORMIO_BUILD_FLAGS
-}
+& $pio run -e esp32dev-pump-sim
 ```
 
+For the Phase 5A checks, temporarily set both paths in `wokwi.toml` to the
+`firmware.bin` and `firmware.elf` under `.pio/build/esp32dev-pump-sim/`.
 Open `firmware/` in VS Code, run **Wokwi: Start Simulator**, and use the
 serial input at 115200 baud. Send one command per line using Enter. The
 commands are `status`, `arm`, `manual <seconds>`, `auto`, `stop`, and
@@ -242,8 +239,8 @@ may show no local echo while you type. Press Enter and look for the response.
    seconds. Also restart Wokwi during a run and confirm there is no restart
    of watering. Throughout, check the heartbeat, sensors, and API preview.
 
-To restore the regular image, stop Wokwi and run `& $pio run -e esp32dev`
-with the opt-in flag cleared. The host tests require g++ and can be run
+When finished, return both Wokwi paths to `.pio/build/esp32dev/`.
+The host tests require g++ and can be run
 from `firmware/` with:
 
 ```powershell
@@ -257,6 +254,44 @@ available before a start. Calibrate actual flow against a measured volume and
 measure priming duration in the intended plumbing. Validate an independent
 hardware fail-safe that keeps the pump off during boot, reset, brownout,
 power recovery, and a stalled firmware loop.
+
+## Phase 6 autonomous irrigation simulation
+
+The user reported **14 of 14 Phase 6D manual Wokwi scenarios passed**. Phase 6E
+reran the host and loopback regressions, built all three firmware environments,
+and restored the default Wokwi image. The [Phase 6 verification record](test/phase-6-verification.md)
+records the user-reported results separately from the automated evidence.
+
+The autonomous image waits for `arm`, then starts after three consecutive,
+distinct soil reports strictly below 30%, each still under five seconds old.
+The interval between averaged readings is about two seconds. After a start,
+the pump continues through the 30–60% band and shuts off on the first valid
+report at or above 60%. If flow is proven, serial reports `TARGET_REACHED`
+and the controller starts its eight-second cooldown.
+
+Safety checks precede target completion. Invalid or stale soil or flow stops
+the pump immediately. Flow must be proven even if the target is reached
+during the four-second priming grace. The 15-second hard limit and two
+consecutive complete zero-pulse windows still apply. A healthy manual
+request processed before the automatic start gets priority. `stop` inhibits
+automatic starts until `arm`, and `clear` leaves the controller disarmed.
+The `auto` command reports the automatic policy's status in this build.
+
+Phase 6 uses a strict start boundary and immediate shutdown on invalid or
+stale control readings. The [current API guide](../docs/device-api.md#pump-behavior)
+describes an inclusive start boundary and waiting for about three bad soil
+readings. Phase 6 uses local settings only. HTTP transmission stays disabled
+and the JSON preview keeps `pumpState` at `IDLE` and `pumpSource` at `null`.
+
+To repeat the simulation, build `esp32dev-auto-sim` from `firmware/` and
+temporarily select that environment's BIN and ELF in `wokwi.toml`. The
+[manual Wokwi procedure](test/phase-6-verification.md#manual-wokwi-retest)
+includes the steps to restore the default image afterward.
+
+The soil and flow calibrations and priming limits are provisional. The current
+hardware scope provides no tank-level protection. Physical relay polarity,
+electrical compatibility, and independent shutdown through reset, brownout,
+and a stalled firmware loop still require bench validation.
 
 ## Build
 
@@ -278,7 +313,9 @@ Adafruit Unified Sensor 1.1.15.
 
 ## Simulate
 
-1. In the VS Code Command Palette, run **Wokwi: Start Simulator**. If the
+1. The default `wokwi.toml` points to `firmware.bin` and `firmware.elf` in
+   `.pio/build/esp32dev/`. In the VS Code Command Palette, run
+   **Wokwi: Start Simulator**. If the
    extension asks for activation, run **Wokwi: Request a new License**.
    Select **Open**, then **GET YOUR LICENSE** in the browser. Sign in if
    prompted and approve the handoff to VS Code. Once VS Code confirms
@@ -287,7 +324,7 @@ Adafruit Unified Sensor 1.1.15.
 
    ```text
    EcoLink firmware initializing.
-   Development phase: 5A.
+   Development phase: 6B.
    ESP32 initialization successful.
    Soil moisture acquisition enabled (GPIO 34).
    DHT22 acquisition enabled (GPIO 27).
@@ -359,7 +396,8 @@ accuracy and electrical compatibility require hardware verification.
    telemetry header, set `host = "host.wokwi.internal"`, `port = 8765`,
    `https = false`, `allowPlainHttpForTest = true`, `enabled = true`, and
    `deviceKey = "phase4b-local-test"`. These settings are for the fixture.
-3. Build the opt-in simulator image in PowerShell:
+3. Confirm both `wokwi.toml` artifact paths point to `.pio/build/esp32dev/`.
+   Build the opt-in telemetry image in PowerShell:
 
    ```powershell
    $env:PLATFORMIO_BUILD_FLAGS = '-D ECOLINK_ENABLE_TELEMETRY'
@@ -378,4 +416,5 @@ accuracy and electrical compatibility require hardware verification.
    Use an intentionally incorrect disposable key for HTTP 401 and restart
    the firmware after restoring it. Stop the stub to test network failures.
 6. Build `esp32dev` again without the environment flag to restore the
-   transmission-disabled simulator image.
+   transmission-disabled default image. Leave both Wokwi paths under
+   `.pio/build/esp32dev/`.

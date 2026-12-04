@@ -6,7 +6,7 @@ class PumpController {
 public:
     enum class State { Idle, Running, Cooldown, Fault };
     enum class Source { None, Auto, Manual };
-    enum class Reason { None, ManualComplete, LocalStop, RuntimeLimit, SensorFault, NoFlow, OutputFault };
+    enum class Reason { None, ManualComplete, LocalStop, RuntimeLimit, SensorFault, NoFlow, OutputFault, TargetReached };
     enum class StartResult { Started, Disarmed, Busy, CoolingDown, FaultLatched, SensorUnavailable, Invalid };
 
     struct Limits {
@@ -38,6 +38,7 @@ public:
     bool clearFault(uint32_t now, const Inputs& inputs);
     StartResult start(Source source, uint32_t durationMs, uint32_t now, const Inputs& inputs);
     void stop(uint32_t now);
+    void stopAtTarget(uint32_t now, const Inputs& inputs);
     void failOutput(uint32_t now);
     void update(uint32_t now, const Inputs& inputs);
     Status status() const;

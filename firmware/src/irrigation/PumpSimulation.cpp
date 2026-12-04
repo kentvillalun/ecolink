@@ -41,6 +41,7 @@ const char* reasonLabel(Reason reason) {
         case Reason::SensorFault: return "SENSOR_FAULT";
         case Reason::NoFlow: return "NO_FLOW";
         case Reason::OutputFault: return "OUTPUT_FAULT";
+        case Reason::TargetReached: return "TARGET_REACHED";
     }
     return "unknown";
 }
@@ -86,7 +87,16 @@ bool PumpSimulation::begin() {
     return ready_;
 }
 
-void PumpSimulation::recordSoil(bool valid, uint32_t sampledAt) {
+void PumpSimulation::recordSoil(float percent, bool valid, uint32_t sampledAt) {
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+    const auto status = controller_.status();
+    if (!automatic_.recordSoil(percent, valid, sampledAt, millis(), status.armed && status.state == State::Idle)) {
+        return;
+    }
+    valid = automatic_.soilValid();
+#else
+    (void)percent;
+#endif
     inputs_.soilValid = valid;
     inputs_.soilAt = sampledAt;
     tick();
@@ -112,6 +122,13 @@ void PumpSimulation::syncOutput(uint32_t now) {
         output_.apply(false);
     }
     const auto status = controller_.status();
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+    if (status.state == State::Fault) {
+        automatic_.inhibit();
+    } else if (status.state != State::Idle || !status.armed) {
+        automatic_.resetQualification();
+    }
+#endif
     if (status.state != lastReported_.state || status.source != lastReported_.source ||
         status.reason != lastReported_.reason || status.armed != lastReported_.armed) {
         lastReported_ = status;
@@ -127,20 +144,65 @@ void PumpSimulation::tick() {
     }
 }
 
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+void PumpSimulation::evaluateAutomatic() {
+    if (!ready_) {
+        return;
+    }
+    const uint32_t now = millis();
+    const auto status = controller_.status();
+    if (status.state == State::Running && status.source == Source::Auto && automatic_.targetReached(now)) {
+        controller_.stopAtTarget(now, inputs_);
+        syncOutput(now);
+    } else if (status.state == State::Idle && status.armed && automatic_.takeStartRequest(now)) {
+        const auto result = controller_.start(Source::Auto, 0, now, inputs_);
+        if (result != StartResult::Started) {
+            Serial.printf("Pump sim automatic start %s.\r\n", startLabel(result));
+        }
+        syncOutput(now);
+    }
+}
+
+void PumpSimulation::printAutomaticStatus(uint32_t now) const {
+    Serial.printf("Pump sim automatic %s, qualifying dry readings=%u/%u.\r\n",
+                  automatic_.inhibited() ? "inhibited" : "enabled",
+                  static_cast<unsigned>(automatic_.qualifyingReadings(now)),
+                  static_cast<unsigned>(BoardConfig::autoIrrigationDryReadings));
+}
+#endif
+
 void PumpSimulation::handleCommand(uint32_t now) {
     if (std::strcmp(line_, "arm") == 0) {
         if (!controller_.arm()) {
             Serial.println("Pump sim arm rejected: fault latched.");
         }
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+        else {
+            automatic_.arm();
+        }
+#endif
     } else if (std::strcmp(line_, "clear") == 0) {
         if (!controller_.clearFault(now, inputs_)) {
             Serial.println("Pump sim clear rejected: requires a fault and healthy inputs.");
         }
     } else if (std::strcmp(line_, "stop") == 0) {
         controller_.stop(now);
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+        automatic_.inhibit();
+        printAutomaticStatus(now);
+#endif
     } else if (std::strcmp(line_, "status") == 0) {
         printStatus();
-    } else if (std::strcmp(line_, "auto") == 0 || std::strncmp(line_, "manual ", 7) == 0) {
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+        printAutomaticStatus(now);
+    } else if (std::strcmp(line_, "auto") == 0) {
+        printAutomaticStatus(now);
+#endif
+    } else if (std::strncmp(line_, "manual ", 7) == 0
+#ifndef ECOLINK_AUTO_IRRIGATION_SIM
+               || std::strcmp(line_, "auto") == 0
+#endif
+    ) {
         const bool manual = line_[0] == 'm';
         const auto result = controller_.start(manual ? Source::Manual : Source::Auto,
                                               manual ? parseDurationMs(line_ + 7) : 0, now, inputs_);

@@ -4,11 +4,16 @@
 #include <cassert>
 #include <cstdarg>
 #include <cstdio>
+#include <limits>
 #include <vector>
 
 #include "irrigation/PumpController.h"
 #include "irrigation/PumpOutput.h"
 #include "irrigation/PumpSimulation.h"
+
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+void testAutomaticIrrigation();
+#endif
 
 namespace {
 using State = PumpController::State;
@@ -198,6 +203,15 @@ void drain(PumpSimulation& pump, const char* command) {
     }
 }
 
+void expectSerialCrLf() {
+    for (size_t i = 0; i < Serial.output.size(); ++i) {
+        if (Serial.output[i] == '\n') {
+            assert(i > 0 && Serial.output[i - 1] == '\r');
+        }
+    }
+}
+
+#ifndef ECOLINK_AUTO_IRRIGATION_SIM
 void testSerialAndOutput() {
     PumpSimulation pump;
     clockMs = 10000;
@@ -206,7 +220,7 @@ void testSerialAndOutput() {
     drain(pump, "auto\r\narm\nmanual 6\r\n");
     assert(Serial.output.find("rejected: disarmed") != std::string::npos);
     assert(Serial.output.find("rejected: control input unavailable") != std::string::npos);
-    pump.recordSoil(true, clockMs);
+    pump.recordSoil(50.0f, true, clockMs);
     pump.recordFlow(true, clockMs, 1000, 0);
 
     const size_t before = pinOperations.size();
@@ -232,12 +246,200 @@ void testSerialAndOutput() {
     drain(pump, "clear\nmanual 6\n");
     assert(pinOperations.back() == 0);
     assert(Serial.output.find("Pump sim IDLE source=null armed=no") != std::string::npos);
-    for (size_t i = 0; i < Serial.output.size(); ++i) {
-        if (Serial.output[i] == '\n') {
-            assert(i > 0 && Serial.output[i - 1] == '\r');
-        }
-    }
+    expectSerialCrLf();
 }
+#else
+void expectOutput(bool on) {
+    const auto pin = pinOperations.back();
+    assert(pin == (on ? 1 : 0) || (!on && pin == 2));
+}
+
+void expectReport(const char* report) {
+    assert(Serial.output.find(report) != std::string::npos);
+}
+
+void record(PumpSimulation& pump, uint32_t at, float percent, uint64_t pulses = 75) {
+    clockMs = at;
+    pump.recordFlow(true, at, 1000, pulses);
+    pump.recordSoil(percent, true, at);
+}
+
+void evaluate(PumpSimulation& pump, uint32_t at, float percent, uint64_t pulses = 75) {
+    record(pump, at, percent, pulses);
+    pump.evaluateAutomatic();
+}
+
+void startAutomatic(PumpSimulation& pump, uint32_t start, uint64_t pulses = 75) {
+    Serial.output.clear();
+    clockMs = start - 5000;
+    assert(pump.begin());
+    expectOutput(false);
+    drain(pump, "arm\n");
+    evaluate(pump, start - 4000, 29.0f, pulses);
+    expectOutput(false);
+    evaluate(pump, start - 2000, 29.0f, pulses);
+    expectOutput(false);
+    evaluate(pump, start, 29.0f, pulses);
+    expectOutput(true);
+    expectReport("RUNNING source=AUTO");
+}
+
+void testAutomaticOwnershipAndRestart() {
+    PumpSimulation pump;
+    Serial.output.clear();
+    clockMs = 0;
+    assert(pump.begin());
+    for (uint32_t at : {1000u, 3000u, 5000u}) {
+        evaluate(pump, at, 29.0f);
+    }
+    drain(pump, "auto\narm\nauto\n");
+    expectReport("automatic inhibited, qualifying dry readings=0/3");
+    expectReport("automatic enabled, qualifying dry readings=0/3");
+    expectOutput(false);
+    evaluate(pump, 7000, 29.0f);
+    evaluate(pump, 9000, 29.0f);
+    drain(pump, "auto\n");
+    expectReport("qualifying dry readings=2/3");
+    expectOutput(false);
+    record(pump, 11000, 29.0f);
+    drain(pump, "manual 6\n");
+    pump.evaluateAutomatic();
+    expectReport("RUNNING source=MANUAL");
+    evaluate(pump, 12000, 60.0f);
+    expectOutput(true);
+    evaluate(pump, 14000, 29.0f);
+    evaluate(pump, 16000, 29.0f);
+    evaluate(pump, 17000, 29.0f);
+    expectReport("reason=MANUAL_COMPLETE");
+
+    for (uint32_t at : {19000u, 21000u, 23000u}) {
+        evaluate(pump, at, 29.0f);
+        expectOutput(false);
+    }
+    clockMs = 25000;
+    pump.tick();
+    evaluate(pump, 25000, 29.0f);
+    evaluate(pump, 27000, 29.0f);
+    expectOutput(false);
+    record(pump, 29000, 29.0f);
+    drain(pump, "stop\n");  // Stop wins even on the third eligible sample.
+    pump.evaluateAutomatic();
+    expectOutput(false);
+
+    drain(pump, "arm\n");
+    evaluate(pump, 31000, 29.0f);
+    evaluate(pump, 33000, 29.0f);
+    evaluate(pump, 35000, 29.0f);
+    expectReport("RUNNING source=AUTO");
+    drain(pump, "manual 6\n");
+    expectReport("rejected: already running");
+    expectOutput(true);
+    drain(pump, "stop\n");
+    expectOutput(false);
+    expectReport("reason=LOCAL_STOP");
+    for (uint32_t at : {37000u, 39000u, 41000u, 43000u, 45000u, 47000u}) {
+        evaluate(pump, at, 29.0f);
+        expectOutput(false);
+    }
+    drain(pump, "arm\n");
+    evaluate(pump, 49000, 29.0f);
+    evaluate(pump, 51000, 29.0f);
+    expectOutput(false);
+    evaluate(pump, 53000, 29.0f);
+    expectOutput(true);
+
+    PumpSimulation rebooted;
+    assert(rebooted.begin());
+    assert(pinOperations[pinOperations.size() - 2] == 0);
+    for (uint32_t at : {54000u, 56000u, 58000u}) {
+        evaluate(rebooted, at, 29.0f);
+        expectOutput(false);
+    }
+    expectSerialCrLf();
+}
+
+void testAutomaticTargetAndFaults() {
+    const uint32_t start = UINT32_MAX - 2500;
+    PumpSimulation normal;
+    startAutomatic(normal, start);
+    evaluate(normal, start + 1000, 30.0f);
+    evaluate(normal, start + 2000, 59.99f);
+    expectOutput(true);
+    evaluate(normal, start + 3000, 60.0f);
+    expectOutput(false);
+    expectReport("COOLDOWN source=null armed=yes reason=TARGET_REACHED");
+
+    PumpSimulation unprimed;
+    startAutomatic(unprimed, start, 0);
+    evaluate(unprimed, start + 1000, 60.0f, 0);
+    expectOutput(false);
+    expectReport("FAULT source=null armed=no reason=NO_FLOW");
+    drain(unprimed, "arm\nclear\n");
+    expectReport("arm rejected: fault latched");
+    for (uint32_t age : {3000u, 5000u, 7000u}) {
+        evaluate(unprimed, start + age, 10.0f);
+        expectOutput(false);
+    }
+    drain(unprimed, "arm\n");
+    evaluate(unprimed, start + 9000, 10.0f);
+    evaluate(unprimed, start + 11000, 10.0f);
+    expectOutput(false);
+    evaluate(unprimed, start + 13000, 10.0f);
+    expectOutput(true);
+
+    PumpSimulation lostFlow;
+    startAutomatic(lostFlow, start);
+    evaluate(lostFlow, start + 1000, 40.0f);
+    evaluate(lostFlow, start + 2000, 59.0f, 0);
+    lostFlow.tick();
+    lostFlow.evaluateAutomatic();
+    expectOutput(true);
+    evaluate(lostFlow, start + 3000, 60.0f, 0);
+    expectOutput(false);
+    expectReport("reason=NO_FLOW");
+    assert(Serial.output.find("TARGET_REACHED") == std::string::npos);
+
+    PumpSimulation timedOut;
+    startAutomatic(timedOut, start);
+    for (uint32_t age = 1000; age < 15000; age += 1000) {
+        evaluate(timedOut, start + age, 10.0f);
+        expectOutput(true);
+    }
+    evaluate(timedOut, start + 15000, 60.0f);
+    expectReport("reason=RUNTIME_LIMIT");
+    expectOutput(false);
+    assert(Serial.output.find("TARGET_REACHED") == std::string::npos);
+
+    PumpSimulation invalid;
+    startAutomatic(invalid, start);
+    evaluate(invalid, start + 1000, std::numeric_limits<float>::quiet_NaN());
+    expectReport("reason=SENSOR_FAULT");
+    expectOutput(false);
+
+    PumpSimulation staleFlow;
+    startAutomatic(staleFlow, start);
+    clockMs = start + 3000;
+    staleFlow.recordSoil(60.0f, true, clockMs);
+    staleFlow.evaluateAutomatic();
+    expectReport("reason=SENSOR_FAULT");
+    expectOutput(false);
+    assert(Serial.output.find("TARGET_REACHED") == std::string::npos);
+
+    PumpSimulation staleSoil;
+    startAutomatic(staleSoil, start);
+    for (uint32_t age = 1000; age < 5000; age += 1000) {
+        clockMs = start + age;
+        staleSoil.recordFlow(true, clockMs, 1000, 75);
+    }
+    clockMs = start + 4999;
+    staleSoil.tick();
+    expectOutput(true);
+    clockMs = start + 5000;
+    staleSoil.tick();
+    expectReport("reason=SENSOR_FAULT");
+    expectOutput(false);
+}
+#endif
 }
 
 MockSerial Serial;
@@ -279,6 +481,13 @@ int main() {
     testPrimingAndFlowLoss();
     testSensorFaults();
     testPolarity();
+#ifdef ECOLINK_AUTO_IRRIGATION_SIM
+    testAutomaticIrrigation();
+    testAutomaticOwnershipAndRestart();
+    testAutomaticTargetAndFaults();
+    std::puts("PASS: automatic thresholds, sample ordering, hysteresis, ownership, rearming and safety precedence.");
+#else
     testSerialAndOutput();
+#endif
     std::puts("PASS: pump transitions, interlocks, timing rollover, flow window accounting, GPIO and serial simulation.");
 }
