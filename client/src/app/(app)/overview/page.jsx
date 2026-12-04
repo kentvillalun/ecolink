@@ -288,9 +288,9 @@ export default function OverviewPage() {
                   </Link>
                 </div>
 
-                <div className="h-px bg-line" />
+                {/* <div className="h-px bg-line" /> */}
 
-                <div className="flex items-center justify-between">
+                {/* <div className="flex items-center justify-between">
                   <div>
                     <p className="text-row text-ink">Need water sooner?</p>
                     <p className="text-small text-slate">
@@ -306,10 +306,10 @@ export default function OverviewPage() {
                     <Image src="/icons/water-drop.svg" alt="" width={18} height={18} />
                     Water now
                   </button>
-                </div>
+                </div> */}
               </Card>
             ) : (
-              <Skeleton height={155} borderRadius={36} />
+              <Skeleton height={81} borderRadius={36} />
             )}
           </div>
         </div>
