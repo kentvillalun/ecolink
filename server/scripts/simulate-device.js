@@ -19,8 +19,8 @@ const sim = {
   config: {
     startThresholdPercent: 30,
     stopThresholdPercent: 60,
-    runtimeLimitSeconds: 480,
-    cooldownSeconds: 1800,
+    runtimeLimitSeconds: 10,
+    cooldownSeconds: 60,
     soilDryRaw: null,
     soilWetRaw: null,
   },

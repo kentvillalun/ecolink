@@ -75,11 +75,11 @@ model Device {
   // The defaults are placeholders until they are measured on the real setup.
   startThresholdPercent Int @default(30)
   stopThresholdPercent  Int @default(60)
-  runtimeLimitSeconds   Int @default(480)
-  cooldownSeconds       Int @default(1800)
+  runtimeLimitSeconds   Int @default(10)
+  cooldownSeconds       Int @default(60)
 
   // How long one manual "water now" run lasts. It can never exceed the runtime limit.
-  manualRunSeconds Int @default(30)
+  manualRunSeconds Int @default(5)
 
   // Calibration. Null until measured.
   pulsesPerLitre Float?
