@@ -202,19 +202,12 @@ ParseStatus readConfig(Reader& reader, Configuration& config) {
 }
 
 bool normalizeUuid(char (&id)[commandIdLength + 1]) {
-    if (std::strlen(id) != commandIdLength) return false;
-    bool nonzero = false;
+    uint8_t bytes[commandIdBytes];
+    if (!decodeCommandId(id, bytes)) return false;
     for (size_t i = 0; i < commandIdLength; ++i) {
-        if (i == 8 || i == 13 || i == 18 || i == 23) {
-            if (id[i] != '-') return false;
-            continue;
-        }
-        const int nibble = hexDigit(id[i]);
-        if (nibble < 0) return false;
-        nonzero = nonzero || nibble != 0;
-        id[i] = "0123456789abcdef"[nibble];
+        if (id[i] >= 'A' && id[i] <= 'F') id[i] += 'a' - 'A';
     }
-    return nonzero;
+    return true;
 }
 
 bool leapYear(unsigned year) {
@@ -284,7 +277,31 @@ ParseStatus readCommand(Reader& reader, ManualCommand& command) {
 }
 }
 
-ParseStatus parseResponse(const char* body, size_t length, Clock clock, DeviceApiResponse& output) {
+bool decodeCommandId(const char (&id)[commandIdLength + 1], uint8_t (&bytes)[commandIdBytes]) {
+    if (id[commandIdLength] != '\0') return false;
+    unsigned nibbleIndex = 0;
+    bool nonzero = false;
+    for (size_t i = 0; i < commandIdLength; ++i) {
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (id[i] != '-') return false;
+            continue;
+        }
+        const int nibble = hexDigit(id[i]);
+        if (nibble < 0) return false;
+        if (nibbleIndex % 2 == 0) {
+            bytes[nibbleIndex / 2] = static_cast<uint8_t>(nibble << 4);
+        } else {
+            bytes[nibbleIndex / 2] |= static_cast<uint8_t>(nibble);
+        }
+        ++nibbleIndex;
+        nonzero = nonzero || nibble != 0;
+    }
+    return nonzero;
+}
+
+ParseStatus parseResponse(const char* body, size_t length, Clock clock, DeviceApiResponse& output,
+                          ParsedManualCommand* parsedCommand) {
+    if (parsedCommand) *parsedCommand = {};
     if (length > maxResponseBodyBytes) return ParseStatus::Oversized;
     if (!body || length == 0) return ParseStatus::MalformedJson;
     constexpr const char* fields[] = {"status", "config", "command"};
@@ -314,6 +331,10 @@ ParseStatus parseResponse(const char* body, size_t length, Clock clock, DeviceAp
         }
     }
     output = candidate;
+    if (parsedCommand) {
+        parsedCommand->command_ = candidate.command;
+        parsedCommand->fromValidResponse_ = true;
+    }
     return ParseStatus::Valid;
 }
 }

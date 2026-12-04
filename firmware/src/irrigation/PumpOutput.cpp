@@ -1,9 +1,9 @@
 #include "PumpOutput.h"
 #include "PumpSimulationBuild.h"
 
-#ifdef ECOLINK_PUMP_SIM
 #include <driver/gpio.h>
 
+#ifdef ECOLINK_PUMP_SIM
 PumpOutput::PumpOutput(uint8_t pin, Polarity polarity) : pin_(pin), polarity_(polarity) {}
 
 uint32_t PumpOutput::level(bool on) const {
@@ -33,5 +33,17 @@ bool PumpOutput::apply(bool on) {
     on_ = on;
     levelKnown_ = true;
     return true;
+}
+#else
+#include "BoardConfig.h"
+
+bool initializeInactivePumpPin() {
+    gpio_config_t config{};
+    config.pin_bit_mask = uint64_t{1} << BoardConfig::pumpControlPin;
+    config.mode = GPIO_MODE_INPUT;
+    config.pull_up_en = GPIO_PULLUP_DISABLE;
+    config.pull_down_en = GPIO_PULLDOWN_DISABLE;
+    config.intr_type = GPIO_INTR_DISABLE;
+    return gpio_config(&config) == ESP_OK;
 }
 #endif

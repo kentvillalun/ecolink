@@ -1,7 +1,13 @@
 #include <Arduino.h>
 
 #include "BoardConfig.h"
+#include "irrigation/PumpOutput.h"
 #include "irrigation/PumpSimulation.h"
+
+#ifdef ECOLINK_RELAY_TEST
+#error "Exclude normal firmware main.cpp from the isolated relay-test image."
+#endif
+
 #include "WifiConfig.h"
 #include "network/TelemetryPublisher.h"
 #include "network/WifiManager.h"
@@ -166,6 +172,8 @@ PumpTelemetryState currentPumpState() {
 void setup() {
 #ifdef ECOLINK_PUMP_SIM
     const bool pumpReady = pumpSimulation.begin();
+#else
+    const bool pumpInputReady = initializeInactivePumpPin();
 #endif
     Serial.begin(115200);
     Serial.println("EcoLink firmware initializing.");
@@ -209,6 +217,7 @@ void setup() {
 #endif
 #endif
 #else
+    if (!pumpInputReady) Serial.println("Pump GPIO 25 input configuration failed.");
     Serial.println("Pump control disabled.");
 #endif
     Serial.println("EcoLink startup complete.");

@@ -40,8 +40,8 @@ bool PumpController::clearFault(uint32_t now, const Inputs& inputs) {
     return true;
 }
 
-PumpController::StartResult PumpController::start(Source source, uint32_t durationMs,
-                                                   uint32_t now, const Inputs& inputs) {
+PumpController::StartResult PumpController::checkStart(Source source, uint32_t durationMs,
+                                                        uint32_t now, const Inputs& inputs) const {
     if (status_.state == State::Fault) {
         return StartResult::FaultLatched;
     }
@@ -61,7 +61,17 @@ PumpController::StartResult PumpController::start(Source source, uint32_t durati
     if (status_.state == State::Cooldown && source != Source::Manual) {
         return StartResult::CoolingDown;
     }
+    return StartResult::Started;
+}
 
+uint32_t PumpController::manualRuntimeLimitMs() const {
+    return runtimeMs_ < limits_.runtimeMs ? runtimeMs_ : limits_.runtimeMs;
+}
+
+PumpController::StartResult PumpController::start(Source source, uint32_t durationMs,
+                                                   uint32_t now, const Inputs& inputs) {
+    const StartResult check = checkStart(source, durationMs, now, inputs);
+    if (check != StartResult::Started) return check;
     status_ = {State::Running, source, Reason::None, true};
     stateSinceMs_ = now;
     manualDurationMs_ = durationMs;

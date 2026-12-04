@@ -6,6 +6,7 @@
 namespace DeviceApi {
 constexpr size_t maxResponseBodyBytes = 1536;
 constexpr size_t commandIdLength = 36;
+constexpr size_t commandIdBytes = 16;
 // Keep converted durations within the signed half of the millis() range.
 constexpr uint32_t maxDurationSeconds = 2147483;
 
@@ -56,7 +57,22 @@ enum class ParseStatus {
     InvalidCommand,
 };
 
-// A failed parse leaves output untouched. A well-formed command can still be
-// expired or lack a trusted clock. Current describes expiration only.
-ParseStatus parseResponse(const char* body, size_t length, Clock clock, DeviceApiResponse& output);
+// A successful full response parse can produce a candidate or an authoritative
+// empty result. An initial value is neither.
+class ParsedManualCommand {
+public:
+    bool fromValidResponse() const { return fromValidResponse_; }
+    const ManualCommand* get() const { return command_.durationSeconds ? &command_ : nullptr; }
+
+private:
+    friend ParseStatus parseResponse(const char*, size_t, Clock, DeviceApiResponse&, ParsedManualCommand*);
+    ManualCommand command_{};
+    bool fromValidResponse_ = false;
+};
+
+// A failed parse leaves output untouched and invalidates any handoff candidate.
+// A well-formed command can still be expired or lack a trusted clock.
+ParseStatus parseResponse(const char* body, size_t length, Clock clock, DeviceApiResponse& output,
+                          ParsedManualCommand* parsedCommand = nullptr);
+bool decodeCommandId(const char (&id)[commandIdLength + 1], uint8_t (&bytes)[commandIdBytes]);
 }

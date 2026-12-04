@@ -38,8 +38,9 @@ constexpr uint32_t soilFreshnessMs = 5000;
 constexpr uint32_t dhtFreshnessMs = 6000;
 constexpr uint32_t flowFreshnessMs = 3000;
 
-// Wokwi-only settings. Physical pump, relay and priming times are unverified.
-constexpr uint8_t pumpSimulationPin = 25;
+constexpr uint8_t pumpControlPin = 25;
+// Wokwi-only settings. Physical pump and priming times are unverified.
+constexpr uint8_t pumpSimulationPin = pumpControlPin;
 constexpr uint32_t pumpSimulationRuntimeMs = 15000;
 constexpr uint32_t pumpSimulationCooldownMs = 8000;
 constexpr uint32_t pumpSimulationPrimingMs = 4000;

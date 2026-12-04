@@ -296,6 +296,151 @@ Watch for `RUNNING` with the matching source, `COOLDOWN` after a normal stop,
 `FAULT` on a safety shutdown, and `IDLE` after recovery. Restore both Wokwi
 paths to the default `esp32dev` image afterward.
 
+## Phase 7E-1 command persistence and relay input
+
+The collaborator reports that the active-low relay turns on when GPIO 25
+is an output driving LOW. It turns off when GPIO 25 is a high-impedance
+input. A 3.3 V HIGH output does not deactivate this relay. The future driver
+must never actively drive GPIO 25 HIGH when attached to the physical relay.
+It must preload the latch LOW before enabling output. Boot, reset, idle,
+cooldown, fault, and shutdown require release to input with both pulls
+disabled.
+
+The default and both physical profiles configure GPIO 25 as input with
+both internal pulls disabled before serial and sensor initialization.
+Configuration failure is logged and has no output fallback. The Wokwi
+LED still uses the simulation-only active-high output. The collaborator
+must verify the voltage presented to the ESP32 pin, electrical compatibility,
+and reliable deactivation before operating the pump. Firmware cannot
+guarantee electrical fail-off during reset, brownout, power sequencing,
+or hardware failures.
+
+### Command ledger
+
+The backend offers a UUID, a positive duration in seconds, and a UTC expiry
+timestamp. Its controller creates a command with a 45-second lifetime and
+filters expired commands when serving readings. The ledger uses the parser's
+binary UUID encoding, so case variants of the same UUID compare equal.
+This phase exercises the ledger with synthetic fixtures. The telemetry
+transport still discards returned commands before they can reach storage
+or pump control.
+
+| Item | Format |
+| --- | --- |
+| Partition, namespace, key | `cmd_nvs`, `ecolink_cmd`, `ledger` |
+| Blob | 468 bytes using little-endian integers |
+| Header | 16 bytes containing `ECLG` magic, version 1, record count, two reserved zero bytes, and the last committed verified UTC time in milliseconds |
+| Records | 16 fixed slots of 28 bytes each containing a 16-byte UUID, an 8-byte UTC expiration in milliseconds, and a 4-byte duration in seconds |
+| Integrity | Zero-filled unused slots and a trailing four-byte IEEE CRC-32 covering the header and slots |
+
+A storage worker will own the ledger and perform flash work outside the
+pump safety loop. Initialization loads and validates the whole blob.
+A missing blob leaves the ledger unprovisioned. Initialization, read,
+write, or integrity failures and unsupported versions block consumption.
+The only blank-blob creation path is an explicit first-use provisioning
+operation for a device known to have no previous commands. The runtime
+calls neither provisioning nor the ledger in this phase. The adapter uses
+one NVS blob replacement, checks commit status, and the ledger compares a
+read-back copy before returning success. A write or verification failure
+locks the current ledger instance. A reboot can recover a complete valid
+blob, including a fully committed consumption written before power loss.
+
+Cleanup occurs only alongside a successful new consumption and removes
+records whose immutable backend expiry has passed. It stores the verified
+UTC cutoff in the same commit as the remaining records. This cutoff blocks
+clock rollback across reboot, including rollback to a time when a pruned
+command would appear valid. The ledger requires externally verified UTC
+paired with a monotonic timestamp. Each eligibility check and consumption
+uses a fresh pair, and consumption repeats the time and duplicate checks
+before writing. A backward UTC step, ambiguous
+monotonic interval, or UTC progression differing by more than two seconds
+from monotonic elapsed time latches a clock fault for that instance.
+The TLS clock check alone is insufficient for this purpose. An unverified
+clock, full ledger with no expired slots, or repeated UUID causes no write.
+Each successful consumption uses one blob update. There is no periodic
+flash cleanup or flash wear from retries of the same unexpired command.
+
+All profiles use the 4 MiB `partitions.csv` layout. The dedicated 20 KiB
+`cmd_nvs` partition occupies the last 20 KiB of the former SPIFFS region.
+Default Wi-Fi NVS, both application slots, OTA metadata, and coredump
+offsets and sizes are preserved. Keeping command storage separate avoids
+the pinned Arduino core's erase-on-recovery path for default NVS. The
+application does not erase the command partition. An older partition
+table cannot open this ledger. Before a later flash of the new layout,
+check whether existing devices actually use the former SPIFFS region and
+preserve that data as needed. No partition migration is performed here.
+[Espressif NVS commit and recovery documentation](https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32/api-reference/storage/nvs_flash.html)
+
+Run `python -B test/commands/run.py` from `firmware/` to exercise the host
+ledger, NVS adapter, and GPIO cases.
+
+## Phase 7E-2 remote manual command eligibility
+
+An eligibility candidate comes from a successful parse of the full typed
+response. The parser preserves the UUID, duration, and UTC expiry. A failed
+parse invalidates the optional handoff value. The existing telemetry path
+continues to discard commands. Only synthetic responses exercise the new
+handoff and eligibility code.
+
+The existing telemetry clock checks that a wall-clock date is plausible
+after requesting SNTP synchronization. A plausible date alone provides no
+command eligibility evidence. The advisory clock requires an explicit
+completed synchronization observed by a trust-qualified source. It
+checks UTC and full-width monotonic uptime together. A confirmation expires
+at five minutes. UTC or uptime rollback and drift greater than two seconds
+latch a discontinuity. The ledger also checks its durable UTC cutoff across
+reboots. Only the host fixtures provide synchronization evidence in this
+phase. A completed ordinary SNTP exchange alone does not authenticate its
+source. [ESP-IDF synchronization status and callbacks](https://docs.espressif.com/projects/esp-idf/en/v4.4.8/esp32/api-reference/system/system_time.html), [RFC 8915 time authentication](https://www.rfc-editor.org/rfc/rfc8915.html)
+
+Eligibility checks a fresh time sample and the in-memory ledger before
+checking a current controller snapshot. It rejects commands at or after
+expiry, consumed UUIDs, storage failures, and a full ledger without
+reclaimable slots. It also rejects a duration above the controller's
+effective runtime limit, which is bounded by its immutable local cap.
+Pending configuration has no effect until the controller applies it.
+Reassessment uses the new active limit.
+
+The advisory uses the same read-only start checks as `PumpController`.
+It requires an already armed controller with no latched fault or active
+watering, and valid, fresh soil and flow inputs. A valid flow window can
+contain zero pulses before startup. Priming and other post-start
+protections remain the controller's responsibility. Manual eligibility
+during cooldown follows the same rule as a local manual request.
+
+The command mailbox has one nonblocking slot. A new UUID replaces the
+pending candidate, an identical duplicate coalesces, and a conflicting
+duplicate preserves the original. An explicit null command from a valid
+response clears the slot. Contention returns busy to the caller. Every
+candidate is re-evaluated when considered. Waiting in the slot or taking
+a candidate confers no eligibility. Ledger eligibility uses only RAM and
+does not read, write, or provision flash. When integrating later, keep
+ledger access serialized on its storage owner and transfer copied data
+between tasks. Recheck the controller and sensors on their owning loop.
+
+### Future command sequence
+
+1. Receive and parse the command.
+2. Validate command eligibility.
+3. Confirm durable storage availability.
+4. Persist consumption successfully and confirm the read-back.
+5. Prepare and persist the durable watering-event record.
+6. Recheck expiration, active configuration, controller state, sensor
+   validity, and all safety conditions.
+7. Request activation exclusively through `PumpController`.
+8. Report actual controller state and source.
+9. Record and synchronize the completed watering event.
+
+Only the live one-shot transaction that recorded consumption could finish
+the final checks and request activation. A failed prerequisite prevents a
+start. After reboot, the recorded UUID remains consumed and no interrupted
+transaction is resumed. Eligibility sends no acknowledgment or
+`RUNNING/MANUAL` telemetry. The backend currently treats an actual
+`RUNNING/MANUAL` reading as acknowledgment.
+
+Run `python -B test/command-eligibility/run.py` from `firmware/` to verify
+the advisory, clock, and concurrent mailbox using host fixtures.
+
 ## Phase 8C physical telemetry
 
 `esp32dev-physical-telemetry` uses the physical Wi-Fi and sensor profile,
@@ -376,6 +521,89 @@ Telemetry accepted (HTTP 200, minimum retry ms=0).
 Phase 8C verification uses host mocks, an isolated loopback stub, and a build
 with disposable placeholders. Physical upload, live HTTPS, and deployed
 backend testing remain pending.
+
+## Phase 8E isolated relay bench test
+
+`esp32dev-relay-test` is a serial-only image. Its source filter excludes
+the normal application, including Wi-Fi, telemetry, backend commands,
+automatic irrigation, and sensor control. The regular physical images
+still release GPIO 25 to input and report `IDLE` with a null pump source.
+The Wokwi images retain the active-high LED driver.
+
+The bench image starts by configuring GPIO 25 as input with both internal
+pulls disabled. After an explicit `arm` followed by `on`, the physical
+driver preloads the latch LOW while GPIO 25 is input, then enables output
+mode. Shutdown releases the pin to input with both pulls disabled. A GPIO
+failure triggers an input-only recovery attempt and latches a fault until
+reset. The firmware retries an unconfirmed release every 50 milliseconds
+and never falls back to driving HIGH. Serial status reports the commanded
+GPIO state and leaves contact verification to the operator. [ESP-IDF GPIO API](https://docs.espressif.com/projects/esp-idf/en/v4.4/esp32/api-reference/peripherals/gpio.html)
+
+### Prerequisites
+
+- Disconnect the pump load **and** its power supply before initial relay
+  testing. Keep the relay contacts isolated from the pump circuit.
+- Measure the relay module's control signal with the ESP32 connection
+  isolated. Verify that the voltage presented to GPIO 25 is safe for the
+  ESP32 when the pin is high impedance, including during power sequencing
+  and loss of ESP32 power. Confirm electrical compatibility before
+  connecting the relay control input.
+- Verify contact behavior independently of the relay indicator LEDs.
+  Use an isolated, unloaded contact-side measurement. Do not use energized
+  loose wires as manual switches.
+- Stop the test and isolate relay power if INPUT mode fails to deactivate
+  the relay or if a GPIO fault is reported. Firmware alone cannot guarantee
+  electrical fail-off during reset, brownout, power sequencing, or hardware
+  failure. Actual pump operation requires separate controlled wet testing
+  and independent hardware safety verification.
+
+### Build, upload, and monitor
+
+From `firmware/` in PowerShell, build and list serial devices:
+
+```powershell
+$pio = Join-Path $env:USERPROFILE '.platformio\penv\Scripts\platformio.exe'
+& $pio run -e esp32dev-relay-test
+& $pio device list
+```
+
+With the pump load and its supply still disconnected, enter the ESP32's
+verified COM port and run:
+
+```powershell
+$relayPort = Read-Host 'Enter the ESP32 COM port'
+& $pio run -e esp32dev-relay-test -t upload --upload-port $relayPort
+& $pio device monitor --port $relayPort --baud 115200 --eol LF --echo
+```
+
+Send one lowercase command per line. Wait for its response before
+continuing. Opening the monitor can reset some ESP32 boards, so verify the
+disarmed startup banner or send `status` before arming.
+
+| Command | Result |
+| --- | --- |
+| `status` | Reports disarmed, armed, active, or fault and the commanded GPIO mode. |
+| `arm` | Authorizes one activation. GPIO 25 stays input. |
+| `on` | When armed, commands OUTPUT LOW with a two-second software deadline. Repeated ON cannot extend the test. |
+| `off` | Immediately requests INPUT and disarms, with or without authorization. |
+| `disarm` | Cancels authorization and immediately requests INPUT. |
+
+1. Check `status` at boot. Confirm the contacts show the expected off
+   state. Send `on` without arming and confirm rejection and unchanged
+   contacts.
+2. Send `arm`, then `on`. Check the contacts change and return to off
+   when the monitor reports `Automatic timeout shutdown.` Send another
+   `on` and confirm that fresh authorization is required.
+3. Send `arm`, then `on`. Send `off` before the deadline to check immediate
+   release. Send `disarm` and `status` to confirm the final state.
+4. With the load isolated, verify off through boot, reset, brownout, power
+   sequencing, and loss of ESP32 power. Startup must leave the bench
+   firmware disarmed. Verify the contacts for each condition.
+
+The two-second deadline is for isolated relay testing. It depends on the
+firmware executing its safety loop and is separate from physical pump
+operating limits. From `firmware/`, run `python -B test/relay-bench/run.py`
+for the host GPIO, command, timing, and build-guard tests.
 
 ## Water flow
 
@@ -496,9 +724,9 @@ from `firmware/` with:
 & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" test/pump/run.py
 ```
 
-The LED test verifies commanded output. Before physical actuation, verify relay
-polarity, ESP32 input and output levels, and compatibility with the driver and
-load. Tank level is unmeasured, so the controller cannot confirm water is
+The LED test verifies commanded output. Before physical actuation, verify the
+reported relay behavior, ESP32 pin voltage, and compatibility with the driver
+and load. Tank level is unmeasured, so the controller cannot confirm water is
 available before a start. Calibrate actual flow against a measured volume and
 measure priming duration in the intended plumbing. Validate an independent
 hardware fail-safe that keeps the pump off during boot, reset, brownout,
@@ -540,9 +768,9 @@ includes the steps to restore the default image afterward.
 
 The Wokwi soil calibration, flow calibration, and priming limits remain
 provisional. The current hardware scope provides no tank-level protection.
-Physical relay polarity, electrical compatibility, and independent shutdown
-through reset, brownout, and a stalled firmware loop still require bench
-validation.
+The physical relay behavior, electrical compatibility, and independent
+shutdown through reset, brownout, and a stalled firmware loop still require
+bench validation.
 
 ## Build
 

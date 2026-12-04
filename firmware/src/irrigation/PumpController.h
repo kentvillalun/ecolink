@@ -37,6 +37,9 @@ public:
     bool setIdleTiming(uint32_t runtimeMs, uint32_t cooldownMs);
     bool arm();
     bool clearFault(uint32_t now, const Inputs& inputs);
+    // Started here means the request could start. This check has no side effects.
+    StartResult checkStart(Source source, uint32_t durationMs, uint32_t now, const Inputs& inputs) const;
+    uint32_t manualRuntimeLimitMs() const;
     StartResult start(Source source, uint32_t durationMs, uint32_t now, const Inputs& inputs);
     void stop(uint32_t now);
     void stopAtTarget(uint32_t now, const Inputs& inputs);
