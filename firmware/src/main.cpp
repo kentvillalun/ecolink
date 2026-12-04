@@ -166,7 +166,7 @@ void setup() {
     soilSensor.begin(millis());
     Serial.println("Soil moisture acquisition enabled (GPIO 34).");
     dhtSensor.begin(millis());
-    Serial.println("DHT22 acquisition enabled (GPIO 4).");
+    Serial.printf("DHT22 acquisition enabled (GPIO %u).\r\n", static_cast<unsigned>(BoardConfig::dhtPin));
     if (flowSensor.begin()) {
         Serial.println("Water flow acquisition enabled (GPIO 26).");
     } else {

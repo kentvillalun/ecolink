@@ -12,7 +12,7 @@ constexpr uint8_t soilPin = 34;
 constexpr int soilSimulationDryRaw = 3000;
 constexpr int soilSimulationWetRaw = 1200;
 
-constexpr uint8_t dhtPin = 4;
+constexpr uint8_t dhtPin = 27;
 constexpr uint32_t dhtSampleIntervalMs = 2500;
 
 constexpr uint8_t flowPin = 26;

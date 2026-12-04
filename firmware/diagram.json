@@ -66,7 +66,7 @@
     ["soil:SIG", "esp:34", "green", []],
     ["soil:VCC", "esp:3V3", "red", []],
     ["soil:GND", "esp:GND.1", "black", []],
-    ["dht:SDA", "esp:4", "green", []],
+    ["dht:SDA", "esp:27", "green", []],
     ["dht:VCC", "esp:3V3", "red", []],
     ["dht:GND", "esp:GND.1", "black", []],
     ["dhtPullup:1", "dht:SDA", "green", []],

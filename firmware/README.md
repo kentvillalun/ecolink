@@ -1,7 +1,7 @@
 # EcoLink firmware
 
 Phase 5A reads a capacitive analog soil moisture sensor on ADC1 GPIO 34,
-a DHT22 on GPIO 4, and YF-S201 water-flow pulses on GPIO 26. It reports
+a DHT22 on GPIO 27, and YF-S201 water-flow pulses on GPIO 26. It reports
 readings locally and emits a five-second heartbeat. The optional HTTP
 publisher sends `soilRaw`, `soilMoisturePercent`, `temperatureC`, `humidityPercent`,
 and `flowRateLpm`. The API's `litres` is per watering event. The displayed
@@ -290,7 +290,7 @@ Adafruit Unified Sensor 1.1.15.
    Development phase: 5A.
    ESP32 initialization successful.
    Soil moisture acquisition enabled (GPIO 34).
-   DHT22 acquisition enabled (GPIO 4).
+   DHT22 acquisition enabled (GPIO 27).
    Water flow acquisition enabled (GPIO 26).
    Wi-Fi station mode configured.
    Telemetry transmission disabled.
@@ -338,7 +338,7 @@ Adafruit Unified Sensor 1.1.15.
     At both settings, verify the JSON contains exactly seven fields, with
     `pumpState` set to `IDLE` and `pumpSource` set to `null`.
 
-The Wokwi circuit uses a virtual DHT22 wired to 3.3 V, ground, and GPIO 4, with
+The Wokwi circuit uses a virtual DHT22 wired to 3.3 V, ground, and GPIO 27, with
 a 10 kΩ pull-up from data to 3.3 V. Confirm the actual module pinout and any
 built-in pull-up before wiring the physical sensor.
 
