@@ -13,6 +13,11 @@
 #include "TelemetryHttp.h"
 #include "telemetry/SensorSnapshot.h"
 #include "telemetry/TelemetryPreview.h"
+#ifdef ECOLINK_FLOW_EVENTS
+#include <esp_system.h>
+#include <cstdio>
+#include "telemetry/WateringDetector.h"
+#endif
 
 #ifdef ECOLINK_ENABLE_TELEMETRY
 #include "TelemetryCredentials.local.h"
@@ -75,6 +80,53 @@ public:
     size_t length = 0;
     bool overflow = false;
 };
+
+#ifdef ECOLINK_FLOW_EVENTS
+struct QueuedWatering {
+    Watering watering;
+    uint32_t id; // Stays the same on retries, so the server never stores it twice.
+};
+QueueHandle_t waterings = nullptr;
+
+void formatUtc(char (&out)[24], time_t when) {
+    struct tm utc{};
+    gmtime_r(&when, &utc);
+    strftime(out, sizeof(out), "%Y-%m-%dT%H:%M:%SZ", &utc);
+}
+
+// Sends the oldest waiting watering. It is removed once accepted or refused.
+void sendPendingWatering() {
+    QueuedWatering item{};
+    const time_t now = time(nullptr);
+    if (!waterings || now < earliestValidUtc || xQueuePeek(waterings, &item, 0) != pdTRUE) {
+        return;
+    }
+    const uint32_t nowMs = millis();
+    char startedAt[24];
+    char endedAt[24];
+    formatUtc(startedAt, now - static_cast<time_t>((nowMs - item.watering.startedAtMs) / 1000));
+    formatUtc(endedAt, now - static_cast<time_t>((nowMs - item.watering.endedAtMs) / 1000));
+    char body[320];
+    // startSource and stopReason are MANUAL: the pump is switched by hand.
+    const int length = snprintf(
+        body, sizeof(body),
+        "{\"eventId\":\"flow-%08lx\",\"startSource\":\"MANUAL\",\"stopReason\":\"MANUAL_STOP\","
+        "\"startedAt\":\"%s\",\"endedAt\":\"%s\",\"durationSeconds\":%lu,\"litres\":%.3f,"
+        "\"startThresholdPercent\":30,\"stopThresholdPercent\":60}",
+        static_cast<unsigned long>(item.id), startedAt, endedAt,
+        static_cast<unsigned long>((item.watering.endedAtMs - item.watering.startedAtMs) / 1000),
+        item.watering.litres);
+    if (length <= 0 || length >= static_cast<int>(sizeof(body))) {
+        xQueueReceive(waterings, &item, 0);
+        return;
+    }
+    const TelemetryResult result = postWateringEvent(endpoint, body, length);
+    Serial.printf("Watering event HTTP %u.\r\n", result.status);
+    if (result.outcome == TelemetryOutcome::Success || result.outcome == TelemetryOutcome::Rejected) {
+        xQueueReceive(waterings, &item, 0);
+    }
+}
+#endif
 
 uint32_t retryDelay(const TelemetryResult& result) {
     switch (result.outcome) {
@@ -140,6 +192,11 @@ void transmit(void*) {
         authRejected = result.outcome == TelemetryOutcome::AuthenticationRejected;
         const Report report{Notice::Response, result.outcome, result.status, retryMs};
         xQueueOverwrite(reports, &report);
+#ifdef ECOLINK_FLOW_EVENTS
+        if (result.outcome == TelemetryOutcome::Success) {
+            sendPendingWatering();
+        }
+#endif
     }
 }
 
@@ -168,6 +225,9 @@ TelemetryPublisher::Startup TelemetryPublisher::begin() {
     }
     pending = xQueueCreate(1, sizeof(QueuedSnapshot));
     reports = xQueueCreate(1, sizeof(Report));
+#ifdef ECOLINK_FLOW_EVENTS
+    waterings = xQueueCreate(4, sizeof(QueuedWatering)); // Created before the worker starts.
+#endif
     if (pending && reports &&
         xTaskCreatePinnedToCore(transmit, "telemetry", workerStackBytes, nullptr, 1, nullptr, 0) == pdPASS) {
         return Startup::Ready;
@@ -194,6 +254,15 @@ void TelemetryPublisher::submit(const SensorSnapshot& snapshot) {
         xQueueOverwrite(pending, &entry);
     }
 }
+
+#ifdef ECOLINK_FLOW_EVENTS
+void TelemetryPublisher::submitWatering(const Watering& watering) {
+    const QueuedWatering item{watering, esp_random()};
+    if (waterings && xQueueSend(waterings, &item, 0) != pdTRUE) {
+        Serial.println("Watering not queued: four are already waiting.");
+    }
+}
+#endif
 
 void TelemetryPublisher::report() {
     Report report{};

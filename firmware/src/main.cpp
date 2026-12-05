@@ -17,6 +17,7 @@
 #include "telemetry/SensorSnapshot.h"
 #include "telemetry/TelemetryPreview.h"
 #include "telemetry/TelemetrySchedule.h"
+#include "telemetry/WateringDetector.h"
 
 namespace {
 constexpr uint32_t heartbeatIntervalMs = 5000;
@@ -33,6 +34,9 @@ DHT22Sensor dhtSensor(BoardConfig::dhtPin, BoardConfig::dhtSampleIntervalMs);
 WaterFlowSensor flowSensor(BoardConfig::flowPin, BoardConfig::flowSampleIntervalMs,
                            BoardConfig::flowProvisionalPulsesPerLitre);
 SensorSnapshotStore sensorSnapshot;
+#ifdef ECOLINK_FLOW_EVENTS
+WateringDetector wateringDetector;
+#endif
 #ifdef ECOLINK_PUMP_SIM
 PumpSimulation pumpSimulation;
 #endif
@@ -125,6 +129,15 @@ void reportFlow(uint32_t now) {
         return;
     }
     sensorSnapshot.record(reading);
+#ifdef ECOLINK_FLOW_EVENTS
+    Watering watering;
+    if (wateringDetector.update(reading.sampledAtMs, reading.flowValid, reading.flowRateLpm,
+                                reading.elapsedMs, watering)) {
+        Serial.printf("Watering finished: %.3f L in %lu s.\r\n", watering.litres,
+                      static_cast<unsigned long>((watering.endedAtMs - watering.startedAtMs) / 1000));
+        TelemetryPublisher::submitWatering(watering);
+    }
+#endif
 #ifdef ECOLINK_PUMP_SIM
     pumpSimulation.recordFlow(reading.flowValid && reading.pulsesValid, reading.sampledAtMs,
                               reading.elapsedMs, reading.pulses);

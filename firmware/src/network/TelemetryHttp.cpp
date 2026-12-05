@@ -19,6 +19,7 @@ constexpr size_t maxResponseBytes = 6144;
 constexpr time_t earliestValidUtc = 1704067200;
 constexpr uint32_t minimumRateLimitSeconds = 10;
 constexpr uint32_t maximumRateLimitSeconds = 300;
+constexpr char readingsPath[] = "/device/readings";
 
 struct Response {
     char body[DeviceApi::maxResponseBodyBytes]{};
@@ -163,14 +164,14 @@ bool validTlsDates(WiFiClientSecure& client, const char* caPem) {
     return valid;
 }
 
-TelemetryResult exchange(Client& client, const TelemetryEndpoint& endpoint,
+TelemetryResult exchange(Client& client, const TelemetryEndpoint& endpoint, const char* path,
                          const char* body, size_t length, TelemetryDispatchGuard dispatch) {
     char headers[768];
     const int headerLength = std::snprintf(
         headers, sizeof(headers),
-        "POST /device/readings HTTP/1.1\r\nHost: %s:%u\r\nContent-Type: application/json\r\n"
+        "POST %s HTTP/1.1\r\nHost: %s:%u\r\nContent-Type: application/json\r\n"
         "Accept: application/json\r\nConnection: close\r\nx-device-key: %s\r\nContent-Length: %u\r\n\r\n",
-        endpoint.host, static_cast<unsigned>(endpoint.port), endpoint.deviceKey,
+        path, endpoint.host, static_cast<unsigned>(endpoint.port), endpoint.deviceKey,
         static_cast<unsigned>(length));
     if (headerLength <= 0 || static_cast<size_t>(headerLength) >= sizeof(headers)) {
         return {TelemetryOutcome::NetworkError, 0, 0};
@@ -223,6 +224,10 @@ TelemetryResult exchange(Client& client, const TelemetryEndpoint& endpoint,
         }
     }
     if (response.complete) {
+        // Only the readings reply carries configuration. For events, 200 is enough.
+        if (parser.status_code == 200 && std::strcmp(path, readingsPath) != 0) {
+            return {TelemetryOutcome::Success, 200, 0};
+        }
         return classify(parser.status_code, response, endpoint.https);
     }
     const bool malformed = received != 0 && HTTP_PARSER_ERRNO(&parser) != HPE_OK;
@@ -257,8 +262,9 @@ bool validTelemetryEndpoint(const TelemetryEndpoint& endpoint) {
     return true;
 }
 
-TelemetryResult postTelemetry(const TelemetryEndpoint& endpoint, const char* body, size_t length,
-                              TelemetryDispatchGuard dispatch) {
+namespace {
+TelemetryResult post(const TelemetryEndpoint& endpoint, const char* path, const char* body, size_t length,
+                     TelemetryDispatchGuard dispatch) {
     if (!dispatch.current()) {
         return {TelemetryOutcome::Superseded, 0, 0};
     }
@@ -273,11 +279,21 @@ TelemetryResult postTelemetry(const TelemetryEndpoint& endpoint, const char* bod
             !validTlsDates(client, endpoint.trustedCaPem)) {
             return {dispatch.current() ? TelemetryOutcome::TlsError : TelemetryOutcome::Superseded, 0, 0};
         }
-        return exchange(client, endpoint, body, length, dispatch);
+        return exchange(client, endpoint, path, body, length, dispatch);
     }
     WiFiClient client;
     if (!client.connect(endpoint.host, endpoint.port, connectTimeoutMs)) {
         return {dispatch.current() ? TelemetryOutcome::NetworkError : TelemetryOutcome::Superseded, 0, 0};
     }
-    return exchange(client, endpoint, body, length, dispatch);
+    return exchange(client, endpoint, path, body, length, dispatch);
+}
+}
+
+TelemetryResult postTelemetry(const TelemetryEndpoint& endpoint, const char* body, size_t length,
+                              TelemetryDispatchGuard dispatch) {
+    return post(endpoint, readingsPath, body, length, dispatch);
+}
+
+TelemetryResult postWateringEvent(const TelemetryEndpoint& endpoint, const char* body, size_t length) {
+    return post(endpoint, "/device/events", body, length, {nullptr, 0});
 }

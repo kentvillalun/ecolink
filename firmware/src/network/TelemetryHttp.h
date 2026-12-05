@@ -47,3 +47,5 @@ struct TelemetryResult {
 bool validTelemetryEndpoint(const TelemetryEndpoint& endpoint);
 TelemetryResult postTelemetry(const TelemetryEndpoint& endpoint, const char* body, size_t length,
                               TelemetryDispatchGuard dispatch = {nullptr, 0});
+// Posts one finished watering to /device/events.
+TelemetryResult postWateringEvent(const TelemetryEndpoint& endpoint, const char* body, size_t length);
